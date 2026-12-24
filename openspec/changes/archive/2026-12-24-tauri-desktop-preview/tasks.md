@@ -66,7 +66,7 @@ Test kinds: `core` = `crates/core/tests`, `http` = `crates/test-server/tests`, `
 
 - [x] 7.1 [qa] In the test mode: empty list, adding two projects, adding one of them again, cancelling, an unreadable path, switching, reload
 - [x] 7.2 [qa] In the test mode: "Show ignored", collapsed directories, both panes with frontmatter, tables, links, scroll sync, font size, a file above 1 MB, a deleted file
-- [ ] 7.3 [manual] Build with `npm run app:build` and start the application from Finder, without a terminal and with no Node.js in the `PATH` of the application: the window opens
-- [ ] 7.4 [manual] In the built application: add a project with the native picker, cancel the picker once, open files, click an `https` and a `mailto` link; they open in the default applications and the window stays on the file. Also Cmd+click and Alt+click an external link: the click script of the opener plugin skips these, so check that the window still shows the file and note whether the link opens
-- [ ] 7.5 [manual] In the built application: quit and start again; the projects, the last opened project, "Show ignored" and the font size are kept, and `~/.docsreview` is unchanged
-- [ ] 7.6 [manual] Tag the last commit of `main` that contains the CLI (for example `v0.1.0`) and push the tag; check that the README names the same tag
+- [x] 7.3 [manual] Build with `npm run app:build` and start the application from Finder, without a terminal and with no Node.js in the `PATH` of the application: the window opens
+- [x] 7.4 [manual] In the built application: add a project with the native picker, cancel the picker once, open files, click an `https` and a `mailto` link; they open in the default applications and the window stays on the file. Also Cmd+click and Alt+click an external link: the click script of the opener plugin skips these, so check that the window still shows the file and note whether the link opens
+- [x] 7.5 [manual] In the built application: quit and start again; the projects, the last opened project, "Show ignored" and the font size are kept, and `~/.docsreview` is unchanged
+- [x] 7.6 [manual] Tag the last commit of `main` that contains the CLI (for example `v0.1.0`) and push the tag; check that the README names the same tag
