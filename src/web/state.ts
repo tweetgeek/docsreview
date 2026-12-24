@@ -46,6 +46,8 @@ let projectTurn = 0;
 let listTurn = 0;
 let fileTurn = 0;
 let dismissedWarning: string | null = null;
+/** True from "Add project" until the directory is chosen or the choice is cancelled. */
+let adding = false;
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -129,12 +131,17 @@ export async function openProject(id: number, file: string | null = null): Promi
 }
 
 export async function addProject(): Promise<void> {
+  // A second click must not open a second picker.
+  if (adding) return;
+  adding = true;
   let state: ProjectState | null;
   try {
     state = await api.addProject();
   } catch (error) {
     store.error = messageOf(error);
     return;
+  } finally {
+    adding = false;
   }
   if (state === null || state.lastOpenedId === null) return;
   apply(state);

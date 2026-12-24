@@ -24,6 +24,16 @@ function createMarkdown(): MarkdownIt {
     }
   });
 
+  // markdown-it aligns table cells with an inline style, which the content policy blocks.
+  md.core.ruler.push('cell_alignment', (state) => {
+    for (const token of state.tokens) {
+      const style = token.attrGet('style');
+      if (style === null) continue;
+      token.attrs = token.attrs!.filter(([name]) => name !== 'style');
+      token.attrJoin('class', `align-${String(style).replace('text-align:', '')}`);
+    }
+  });
+
   const renderCode: RendererRule = (tokens, index, _options, env) => {
     const token = tokens[index]!;
     const offset = (env as RenderEnv).lineOffset ?? 0;

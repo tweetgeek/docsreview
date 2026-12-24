@@ -564,6 +564,19 @@ button.primary:hover:not(:disabled) {
   vertical-align: top;
 }
 
+/* The classes of aligned table columns (lib/render.ts). */
+.render-body .align-left {
+  text-align: left;
+}
+
+.render-body .align-center {
+  text-align: center;
+}
+
+.render-body .align-right {
+  text-align: right;
+}
+
 .render-body .frontmatter {
   font-family: var(--mono);
   font-size: 0.86em;

@@ -1,10 +1,10 @@
 //! The routes. They translate calls and errors of the core and contain no rules.
 
-use std::{path::PathBuf, sync::Arc};
+use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
 use axum::{
     body::Bytes,
-    extract::{Path as Segment, Request, State},
+    extract::{Path as Segment, Query, Request, State},
     http::{header, HeaderName, HeaderValue, StatusCode, Uri},
     middleware::{self, Next},
     response::{IntoResponse, Response},
@@ -31,6 +31,7 @@ pub(crate) fn router(shared: Shared) -> Router {
         .route("/api/projects/{id}", patch(set_show_ignored))
         .route("/api/projects/{id}/open", post(open_project))
         .route("/api/projects/{id}/files", get(list_files))
+        .route("/api/projects/{id}/file", get(read_file))
         .method_not_allowed_fallback(|| async { not_found() })
         .fallback(fallback)
         // Around everything, so that nothing is routed before the checks.
@@ -80,6 +81,16 @@ async fn set_show_ignored(
 
 async fn list_files(State(shared): State<Arc<Shared>>, Segment(id): Segment<String>) -> Response {
     answer(project_id(&id).and_then(|id| shared.app.list_files(id)))
+}
+
+async fn read_file(
+    State(shared): State<Arc<Shared>>,
+    Segment(id): Segment<String>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    // Without a path it is the core that refuses the empty one.
+    let path = query.get("path").map_or("", String::as_str);
+    answer(project_id(&id).and_then(|id| shared.app.read_file(id, path)))
 }
 
 /// A field of the JSON object in a body, read as the type it has to have.

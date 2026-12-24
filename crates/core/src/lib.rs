@@ -2,6 +2,7 @@
 //! calls and errors; every rule is here.
 
 mod ignore_rules;
+mod paths;
 mod scanner;
 mod store;
 
@@ -134,18 +135,25 @@ impl App {
     }
 
     pub fn list_files(&self, id: u64) -> Result<Vec<FileEntry>, Error> {
-        let mut stored = store::load(&self.data_dir, &mut self.lock())?;
-        let project = find(&mut stored.projects, id)?;
-        // Checked before the walk, or a missing directory would look like an empty project.
-        let root = canonical_directory(Path::new(&project.root))?;
+        let (project, root) = self.on_disk(id)?;
         // The walk meets canonical paths only. A data directory that does not
         // exist yet cannot be met.
         let data_dir = fs::canonicalize(&self.data_dir).unwrap_or_else(|_| self.data_dir.clone());
         Ok(scanner::scan(&root, project.show_ignored, &data_dir))
     }
 
-    pub fn read_file(&self, _id: u64, _path: &str) -> Result<OpenFile, Error> {
-        todo!()
+    pub fn read_file(&self, id: u64, path: &str) -> Result<OpenFile, Error> {
+        let (_, root) = self.on_disk(id)?;
+        paths::read(&root, path)
+    }
+
+    /// The project and the real path of its directory. A missing directory is an
+    /// error here, or it would look like an empty project.
+    fn on_disk(&self, id: u64) -> Result<(Project, PathBuf), Error> {
+        let mut stored = store::load(&self.data_dir, &mut self.lock())?;
+        let project = find(&mut stored.projects, id)?.clone();
+        let root = canonical_directory(Path::new(&project.root))?;
+        Ok((project, root))
     }
 
     /// Reads the list, changes it and saves it, while no other change can run.

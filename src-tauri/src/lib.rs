@@ -30,7 +30,8 @@ pub fn configure<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             commands::add_project,
             commands::open_project,
             commands::set_show_ignored,
-            commands::list_files
+            commands::list_files,
+            commands::read_file
         ])
 }
 

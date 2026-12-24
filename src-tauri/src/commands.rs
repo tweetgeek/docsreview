@@ -2,7 +2,7 @@
 //! contain no rules. Commands are asynchronous, so that the disk does not
 //! freeze the window.
 
-use docsreview_core::{App, Error, FileEntry, ProjectState};
+use docsreview_core::{App, Error, FileEntry, OpenFile, ProjectState};
 use tauri::State;
 
 use crate::DirectoryPicker;
@@ -41,4 +41,9 @@ pub async fn set_show_ignored(
 #[tauri::command]
 pub async fn list_files(app: State<'_, App>, id: u64) -> Result<Vec<FileEntry>, Error> {
     app.list_files(id).map_err(Error::into_public)
+}
+
+#[tauri::command]
+pub async fn read_file(app: State<'_, App>, id: u64, path: String) -> Result<OpenFile, Error> {
+    app.read_file(id, &path).map_err(Error::into_public)
 }

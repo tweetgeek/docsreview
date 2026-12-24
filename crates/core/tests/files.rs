@@ -120,6 +120,39 @@ fn missing_path_is_invalid_and_missing_file_is_not_found() {
 }
 
 #[test]
+fn a_path_that_cannot_name_a_file_is_refused_by_its_kind() {
+    let fixture = Fixture::new();
+    fixture.work.mkdir("app/folder.md");
+
+    assert_eq!(kind_of(fixture.read("folder.md")), ErrorKind::NotFound);
+    assert_eq!(kind_of(fixture.read("docs/a.md/b.md")), ErrorKind::NotFound);
+    let too_long = format!("{}.md", "a".repeat(300));
+    assert_eq!(kind_of(fixture.read(&too_long)), ErrorKind::NotFound);
+    assert_eq!(kind_of(fixture.read("docs/a\0.md")), ErrorKind::Invalid);
+    // A trailing separator does not name a Markdown file.
+    fixture.assert_forbidden("docs/a.md/");
+}
+
+#[test]
+fn the_answer_names_the_file_without_detours() {
+    let fixture = Fixture::new();
+
+    assert_eq!(
+        fixture.read("./docs/../docs/a.md").unwrap().path,
+        "docs/a.md"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_file_without_read_permission_is_an_internal_error() {
+    let fixture = Fixture::new();
+    let _mode = common::Mode::set(&fixture.work.join("app/docs/a.md"), 0o000);
+
+    assert_eq!(kind_of(fixture.read("docs/a.md")), ErrorKind::Internal);
+}
+
+#[test]
 fn unknown_project_is_not_found() {
     let fixture = Fixture::new();
     let unknown = fixture.id + 1;

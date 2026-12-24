@@ -44,14 +44,14 @@ Test kinds: `core` = `crates/core/tests`, `http` = `crates/test-server/tests`, `
 
 - [x] 4.1 Port the scanner and the ignore rules to `docsreview-core` as described in design D4. Green: 1.5, 1.6
 - [x] 4.2 Add "Show ignored" per project and the file list to the core, HTTP and commands. Green: 1.4 `show_ignored_is_kept_per_project_after_restart`, 1.11 for these commands
-- [ ] 4.3 Connect the tree, without comment counts and round badges. Green: tree tests of 1.14, 1.19, the rest of 1.18
+- [x] 4.3 Connect the tree, without comment counts and round badges. Green: tree tests of 1.14, 1.19, the rest of 1.18
 
 ## 5. File preview
 
-- [ ] 5.1 Implement reading files in the core as described in design D5. Green: 1.7
-- [ ] 5.2 Add the file route and command. Green: the rest of 1.9 and 1.11
-- [ ] 5.3 Reduce both panes to the preview, compare content instead of a hash, and replace inline table alignment with classes. Green: the rest of 1.14, 1.20
-- [ ] 5.4 Open external links through the opener plugin with the limited scope. Green: 1.15 capability test again; the click itself is checked in 7.4
+- [x] 5.1 Implement reading files in the core as described in design D5. Green: 1.7
+- [x] 5.2 Add the file route and command. Green: the rest of 1.9 and 1.11
+- [x] 5.3 Reduce both panes to the preview, compare content instead of a hash, and replace inline table alignment with classes. Green: the rest of 1.14, 1.20
+- [x] 5.4 Open external links through the opener plugin with the limited scope. Green: 1.15 capability test again; the click itself is checked in 7.4
 
 ## 6. Removing the CLI, gates and documentation
 

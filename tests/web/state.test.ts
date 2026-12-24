@@ -376,6 +376,35 @@ describe('projects in the UI', () => {
     expect(store.files).toEqual(entries(1));
   });
 
+  it('ignores another "Add project" while the choice of a directory is open', async () => {
+    const choice = deferred<ProjectState | null>();
+    fake.api.addProject.mockImplementationOnce(() => choice.promise).mockResolvedValue(null);
+    const { init, addProject } = await load();
+    await init();
+    await settle();
+
+    const first = addProject();
+    await addProject();
+
+    expect(fake.api.addProject).toHaveBeenCalledTimes(1);
+    choice.resolve(null);
+    await first;
+    await addProject();
+    expect(fake.api.addProject).toHaveBeenCalledTimes(2);
+  });
+
+  it('can add a project again after adding has failed', async () => {
+    fake.api.addProject.mockRejectedValueOnce(new Error('refused')).mockResolvedValue(null);
+    const { init, addProject } = await load();
+    await init();
+    await settle();
+
+    await addProject();
+    await addProject();
+
+    expect(fake.api.addProject).toHaveBeenCalledTimes(2);
+  });
+
   it('switching the project reads its files again', async () => {
     const { store, init, openProject } = await load();
     await init();
