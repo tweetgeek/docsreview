@@ -16,6 +16,8 @@ interface Store {
   fileError: string | null;
   /** Shown instead of the file tree. */
   treeError: string | null;
+  /** The first list of the active project has not arrived yet. */
+  loading: boolean;
   error: string | null;
   warning: string | null;
   fontScale: number;
@@ -31,6 +33,7 @@ export const store = reactive<Store>({
   fileView: null,
   fileError: null,
   treeError: null,
+  loading: false,
   error: null,
   warning: null,
   fontScale: DEFAULT_FONT_SCALE,
@@ -40,6 +43,7 @@ export const activeProject = computed(() => store.projects.find((project) => pro
 
 // Answers that arrive for a project or a file that is no longer open are dropped.
 let projectTurn = 0;
+let listTurn = 0;
 let fileTurn = 0;
 let dismissedWarning: string | null = null;
 
@@ -83,6 +87,8 @@ export async function openFile(path: string | null): Promise<void> {
 /** Forgets what belongs to the previous project and returns the turn of the new one. */
 function switchTo(id: number, file: string | null): number {
   fileTurn++;
+  listTurn++;
+  store.loading = true;
   store.activeId = id;
   store.files = [];
   store.file = file;
@@ -94,18 +100,19 @@ function switchTo(id: number, file: string | null): number {
   return ++projectTurn;
 }
 
-/** Reads the files of the active project from disk and opens `file`, or else the first one. */
-async function loadFiles(id: number, file: string | null): Promise<void> {
-  const turn = projectTurn;
+/** Reads the files of the active project from disk and reopens its file, or opens the first one. */
+async function loadFiles(id: number): Promise<void> {
+  const turn = ++listTurn;
   try {
     const files = await api.listFiles(id);
-    if (turn !== projectTurn) return;
+    if (turn !== listTurn) return;
     store.files = files;
   } catch (error) {
-    if (turn === projectTurn) store.treeError = messageOf(error);
-    return;
+    if (turn !== listTurn) return;
+    store.treeError = messageOf(error);
   }
-  await openFile(file ?? store.files[0]?.path ?? null);
+  store.loading = false;
+  if (store.treeError === null) await openFile(store.file ?? store.files[0]?.path ?? null);
 }
 
 export async function openProject(id: number, file: string | null = null): Promise<void> {
@@ -118,7 +125,7 @@ export async function openProject(id: number, file: string | null = null): Promi
     if (turn !== projectTurn) return;
     store.error = messageOf(error);
   }
-  await loadFiles(id, file);
+  await loadFiles(id);
 }
 
 export async function addProject(): Promise<void> {
@@ -132,7 +139,7 @@ export async function addProject(): Promise<void> {
   if (state === null || state.lastOpenedId === null) return;
   apply(state);
   switchTo(state.lastOpenedId, null);
-  await loadFiles(state.lastOpenedId, null);
+  await loadFiles(state.lastOpenedId);
 }
 
 export async function setShowIgnored(value: boolean): Promise<void> {
@@ -147,7 +154,7 @@ export async function setShowIgnored(value: boolean): Promise<void> {
     if (turn === projectTurn) store.error = messageOf(error);
     return;
   }
-  await loadFiles(id, store.file);
+  await loadFiles(id);
 }
 
 export function setFontScale(scale: number): void {

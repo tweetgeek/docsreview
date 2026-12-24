@@ -76,6 +76,15 @@ fn patterns_ignore_letter_case() {
 }
 
 #[test]
+fn patterns_ignore_the_case_of_accented_letters() {
+    let fixture = Fixture::new()
+        .gitignore("", "ŁÓDŹ/\nnotatki-ś.md\n")
+        .files(&["łódź/a.md", "NOTATKI-Ś.md", "b.md"]);
+
+    assert_eq!(fixture.visible(""), [entry("b.md", false)]);
+}
+
+#[test]
 fn nested_gitignore_applies_to_its_subtree() {
     let fixture = Fixture::new()
         .gitignore("docs/", "drafts/\n/top.md\n")
@@ -236,6 +245,18 @@ fn broken_gitignore_keeps_valid_patterns() {
     assert_eq!(
         fixture.visible(""),
         [entry("kept.md", false), entry("sub/kept.md", false)]
+    );
+}
+
+#[test]
+fn braces_are_ordinary_characters() {
+    let fixture = Fixture::new()
+        .gitignore("", "{a,b}.md\n")
+        .files(&["{a,b}.md", "a.md", "b.md"]);
+
+    assert_eq!(
+        fixture.visible(""),
+        [entry("a.md", false), entry("b.md", false)]
     );
 }
 

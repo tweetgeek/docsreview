@@ -23,7 +23,9 @@ onBeforeUnmount(() => stopSync?.());
 </script>
 
 <template>
-  <div v-if="store.files.length === 0" class="empty">
+  <!-- Nothing is said about the files before they are known. -->
+  <template v-if="store.loading" />
+  <div v-else-if="store.files.length === 0" class="empty">
     <p>{{ t.noFiles }}</p>
     <p class="hint">{{ t.noFilesHint }}</p>
   </div>

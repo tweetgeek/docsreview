@@ -42,8 +42,8 @@ Test kinds: `core` = `crates/core/tests`, `http` = `crates/test-server/tests`, `
 
 ## 4. File tree and ignore rules
 
-- [ ] 4.1 Port the scanner and the ignore rules to `docsreview-core` as described in design D4. Green: 1.5, 1.6
-- [ ] 4.2 Add "Show ignored" per project and the file list to the core, HTTP and commands. Green: 1.4 `show_ignored_is_kept_per_project_after_restart`, 1.11 for these commands
+- [x] 4.1 Port the scanner and the ignore rules to `docsreview-core` as described in design D4. Green: 1.5, 1.6
+- [x] 4.2 Add "Show ignored" per project and the file list to the core, HTTP and commands. Green: 1.4 `show_ignored_is_kept_per_project_after_restart`, 1.11 for these commands
 - [ ] 4.3 Connect the tree, without comment counts and round badges. Green: tree tests of 1.14, 1.19, the rest of 1.18
 
 ## 5. File preview

@@ -30,6 +30,7 @@ pub(crate) fn router(shared: Shared) -> Router {
         .route("/api/projects", get(list_projects).post(add_project))
         .route("/api/projects/{id}", patch(set_show_ignored))
         .route("/api/projects/{id}/open", post(open_project))
+        .route("/api/projects/{id}/files", get(list_files))
         .method_not_allowed_fallback(|| async { not_found() })
         .fallback(fallback)
         // Around everything, so that nothing is routed before the checks.
@@ -75,6 +76,10 @@ async fn set_show_ignored(
 ) -> Response {
     let value = field(&body, "showIgnored", Value::as_bool);
     answer(value.and_then(|value| shared.app.set_show_ignored(project_id(&id)?, value)))
+}
+
+async fn list_files(State(shared): State<Arc<Shared>>, Segment(id): Segment<String>) -> Response {
+    answer(project_id(&id).and_then(|id| shared.app.list_files(id)))
 }
 
 /// A field of the JSON object in a body, read as the type it has to have.

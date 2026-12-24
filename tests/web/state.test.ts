@@ -12,6 +12,8 @@ interface StateModule {
     fileError: string | null;
     /** Shown instead of the file tree. */
     treeError: string | null;
+    /** The first list of the active project has not arrived yet. */
+    loading: boolean;
     /** The dismissible error banner. */
     error: string | null;
   };
@@ -19,6 +21,7 @@ interface StateModule {
   openProject(id: number): unknown;
   addProject(): unknown;
   openFile(path: string): unknown;
+  setShowIgnored(value: boolean): unknown;
 }
 
 const fake = vi.hoisted(() => ({
@@ -329,6 +332,47 @@ describe('projects in the UI', () => {
     await settle();
 
     expect(store.treeError).toBeNull();
+    expect(store.files).toEqual(entries(1));
+  });
+
+  it('is loading until the files of a project arrive, also when they cannot be listed', async () => {
+    const slow = deferred<FileEntry[]>();
+    fake.api.listFiles.mockImplementationOnce(() => slow.promise);
+    const { store, init, openProject } = await load();
+    const started = init();
+    await settle();
+
+    expect(store.loading).toBe(true);
+
+    slow.resolve([]);
+    await started;
+    await settle();
+
+    expect(store.loading).toBe(false);
+
+    fake.api.listFiles.mockRejectedValueOnce(new Error('gone'));
+    await openProject(2);
+    await settle();
+
+    expect(store.loading).toBe(false);
+  });
+
+  it('keeps the newest list when "Show ignored" is switched again before the files arrive', async () => {
+    const { store, init, setShowIgnored } = await load();
+    await init();
+    await settle();
+    fake.api.setShowIgnored.mockImplementation(async () => projectState());
+    const slow = deferred<FileEntry[]>();
+    fake.api.listFiles.mockImplementationOnce(() => slow.promise);
+
+    const first = setShowIgnored(true);
+    await settle();
+    await setShowIgnored(false);
+    await settle();
+    slow.resolve([...entries(1), { path: 'hidden.md', ignored: true }]);
+    await first;
+    await settle();
+
     expect(store.files).toEqual(entries(1));
   });
 

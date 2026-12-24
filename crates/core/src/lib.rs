@@ -1,6 +1,8 @@
 //! Projects and their files. The application and the test server only translate
 //! calls and errors; every rule is here.
 
+mod ignore_rules;
+mod scanner;
 mod store;
 
 use std::{
@@ -135,8 +137,11 @@ impl App {
         let mut stored = store::load(&self.data_dir, &mut self.lock())?;
         let project = find(&mut stored.projects, id)?;
         // Checked before the walk, or a missing directory would look like an empty project.
-        canonical_directory(Path::new(&project.root))?;
-        todo!()
+        let root = canonical_directory(Path::new(&project.root))?;
+        // The walk meets canonical paths only. A data directory that does not
+        // exist yet cannot be met.
+        let data_dir = fs::canonicalize(&self.data_dir).unwrap_or_else(|_| self.data_dir.clone());
+        Ok(scanner::scan(&root, project.show_ignored, &data_dir))
     }
 
     pub fn read_file(&self, _id: u64, _path: &str) -> Result<OpenFile, Error> {

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { onMounted } from 'vue';
+import FilesView from './components/FilesView.vue';
+import FileTree from './components/FileTree.vue';
 import { DEFAULT_FONT_SCALE, FONT_SCALES, formatFontScale, largerFontScale, smallerFontScale } from './lib/fontScale.js';
 import { activeProject, addProject, dismissWarning, init, openProject, setFontScale, store } from './state.js';
 import { t } from './strings.js';
@@ -70,6 +72,7 @@ onMounted(init);
           {{ t.addProject }}
         </button>
         <div v-if="store.treeError !== null" class="banner error" role="alert">{{ store.treeError }}</div>
+        <FileTree v-else-if="activeProject !== undefined" />
       </aside>
       <section class="main">
         <div v-if="store.projects.length === 0" class="empty">
@@ -77,6 +80,7 @@ onMounted(init);
           <p class="hint">{{ t.addFirstProject }}</p>
           <button type="button" class="primary" @click="addProject">{{ t.addProject }}</button>
         </div>
+        <FilesView v-else-if="activeProject !== undefined && store.treeError === null" />
       </section>
     </div>
   </div>
