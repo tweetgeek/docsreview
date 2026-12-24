@@ -67,18 +67,15 @@ The system SHALL update the file tree after `.md` files or directories are added
 
 #### Scenario: The first file of an empty project
 - **WHEN** a project without `.md` files is open and `plan.md` is added to it
-- **THEN** the tree shows `plan.md` and the file is open
+- **THEN** the tree shows `plan.md`
+- **AND** no file is opened and the window asks to select one
 
 ### Requirement: Refreshing after ignore rules change
-The system SHALL update the list of visible files after a `.gitignore` that applies to the active project is added, changed or deleted.
+The system SHALL update the list of visible files after a `.gitignore` in the active project is added, changed or deleted.
 
 #### Scenario: A .gitignore in the project
 - **WHEN** the line `drafts/` is added to the `.gitignore` of the project and removed again
 - **THEN** the files in `drafts/` leave the tree and then come back
-
-#### Scenario: A .gitignore above the project
-- **WHEN** the project is the `docs` directory of a repository and `generated/` is added to the `.gitignore` in the repository root
-- **THEN** the files in `docs/generated/` leave the tree
 
 ### Requirement: Grouping changes
 The system SHALL group changes that follow each other within 100 milliseconds into one refresh. While changes keep coming, a refresh SHALL start no later than one second after the first change that is not shown yet.
@@ -128,6 +125,7 @@ The system SHALL refresh only the active project. After the reviewer switches pr
 #### Scenario: A change while the project is being opened
 - **WHEN** a file changes after its project started to open and before its tree is shown
 - **THEN** the window ends up showing the state after the change
+- **AND** the first file is open, as after opening any project with files
 
 ### Requirement: When a project cannot be watched
 The system SHALL keep working when changes cannot be watched and SHALL tell the reviewer that the window does not follow the disk.
