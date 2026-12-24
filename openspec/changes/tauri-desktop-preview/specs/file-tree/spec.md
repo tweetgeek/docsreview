@@ -44,6 +44,10 @@ The system SHALL treat a file as ignored when the `.gitignore` files between the
 - **WHEN** `.gitignore` contains `vendor/` and `*.local.md`
 - **THEN** `vendor/pkg/README.md` and `CLAUDE.local.md` are ignored and `docs/a.md` is not
 
+#### Scenario: Unusual lines follow git
+- **WHEN** `.gitignore` contains `vendor/ ` with a trailing space and the project holds `a/vendor/x.md`
+- **THEN** `a/vendor/x.md` is ignored
+
 #### Scenario: Letter case
 - **WHEN** `.gitignore` contains `Drafts/` and `*.LOCAL.md`
 - **THEN** `drafts/a.md` and `notes.local.md` are ignored

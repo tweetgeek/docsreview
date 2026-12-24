@@ -299,3 +299,12 @@ fn show_ignored_lists_and_flags_ignored_files() {
     app.set_show_ignored(id, false).unwrap();
     assert_eq!(app.list_files(id).unwrap(), [entry("docs/a.md", false)]);
 }
+
+#[test]
+fn unusual_lines_follow_git() {
+    let fixture = Fixture::new()
+        .gitignore("", "vendor/ \n")
+        .files(&["a/vendor/x.md", "a/kept.md"]);
+
+    assert_eq!(fixture.visible(""), [entry("a/kept.md", false)]);
+}

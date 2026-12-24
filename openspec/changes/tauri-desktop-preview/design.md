@@ -43,6 +43,7 @@ See `proposal.md` for the motivation. The facts that shape the approach:
 - **O9. A project whose directory is gone stays on the list;** opening it shows an error with the path.
 - **O10. Projects are listed in the order of adding.**
 - **O11. Excluded from mutation testing:** `src/web/strings.ts`, `build.rs`, the `main.rs` files and the function that opens the native picker.
+- **O13. Unusual `.gitignore` lines are left as the Rust matcher reads them.** It mostly follows git where the old version did not (trailing spaces, a bare `!`, `?` against accented letters). Junk lines such as `\/`, `**//`, `[*` behave unlike both; this is accepted.
 - **O12. The demo recording is deleted now** (`scripts/record-demo.mjs`, `docs/demo.gif`); a new one comes with comments.
 
 ### D1. Three crates, one library with all the logic
@@ -89,7 +90,8 @@ The directory is stored as its canonical path, which also decides whether a dire
 
 One `GitignoreBuilder` per `.gitignore` and our own directory walk. `WalkBuilder` is not used: it applies global excludes and `info/exclude` and skips hidden files. The traps, each covered by a scenario:
 
-- `case_insensitive(true)` must be set before adding patterns.
+- Patterns and paths are both lowercased; `case_insensitive(true)` folds only ASCII and would miss accented letters.
+- `{` and `}` are escaped, because git reads them literally.
 - Lines are added one by one and invalid ones skipped. The file is read as lossy UTF-8.
 - npm `ignore` checks the parents of a path from the top and stops at the first ignored one. `matched()` does not check parents and `matched_path_or_any_parents()` starts from the bottom, so a re-included directory below an ignored one gives a different result. The port tests each prefix of the path from the top, for each layer. This matters for a project inside an ignored directory.
 - Later layers override earlier ones, and a directory that is ignored stays ignored for everything below it.
