@@ -25,7 +25,11 @@ pub fn configure<R: Runtime>(builder: Builder<R>) -> Builder<R> {
     builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![commands::list_projects])
+        .invoke_handler(tauri::generate_handler![
+            commands::list_projects,
+            commands::add_project,
+            commands::open_project
+        ])
 }
 
 /// The picker of the operating system. It must not be called on the main thread.

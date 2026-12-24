@@ -1,17 +1,14 @@
 //! The routes. They translate calls and errors of the core and contain no rules.
 
-use std::{
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::{path::PathBuf, sync::Arc};
 
 use axum::{
     body::Bytes,
-    extract::{Request, State},
+    extract::{Path as Segment, Request, State},
     http::{header, HeaderName, HeaderValue, StatusCode, Uri},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, patch, post},
     Json, Router,
 };
 use docsreview_core::{App, Error, ErrorKind};
@@ -31,6 +28,8 @@ pub(crate) fn router(shared: Shared) -> Router {
     let shared = Arc::new(shared);
     Router::new()
         .route("/api/projects", get(list_projects).post(add_project))
+        .route("/api/projects/{id}", patch(set_show_ignored))
+        .route("/api/projects/{id}/open", post(open_project))
         .method_not_allowed_fallback(|| async { not_found() })
         .fallback(fallback)
         // Around everything, so that nothing is routed before the checks.
@@ -61,14 +60,36 @@ async fn list_projects(State(shared): State<Arc<Shared>>) -> Response {
 
 /// Stands in for the directory picker of the application.
 async fn add_project(State(shared): State<Arc<Shared>>, body: Bytes) -> Response {
-    answer(directory(&body).and_then(|dir| shared.app.add_project(&dir)))
+    let dir = field(&body, "path", |value| value.as_str().map(PathBuf::from));
+    answer(dir.and_then(|dir| shared.app.add_project(&dir)))
 }
 
-fn directory(body: &[u8]) -> Result<PathBuf, Error> {
+async fn open_project(State(shared): State<Arc<Shared>>, Segment(id): Segment<String>) -> Response {
+    answer(project_id(&id).and_then(|id| shared.app.open_project(id)))
+}
+
+async fn set_show_ignored(
+    State(shared): State<Arc<Shared>>,
+    Segment(id): Segment<String>,
+    body: Bytes,
+) -> Response {
+    let value = field(&body, "showIgnored", Value::as_bool);
+    answer(value.and_then(|value| shared.app.set_show_ignored(project_id(&id)?, value)))
+}
+
+/// A field of the JSON object in a body, read as the type it has to have.
+fn field<T>(body: &[u8], name: &str, read: impl FnOnce(&Value) -> Option<T>) -> Result<T, Error> {
     serde_json::from_slice::<Value>(body)
         .ok()
-        .and_then(|value| value.get("path")?.as_str().map(|p| Path::new(p).into()))
+        .and_then(|value| read(value.get(name)?))
         .ok_or_else(|| Error::new(ErrorKind::Invalid, "Invalid request data"))
+}
+
+/// The id in an address. Anything but a number names no project.
+fn project_id(segment: &str) -> Result<u64, Error> {
+    segment
+        .parse()
+        .map_err(|_| Error::new(ErrorKind::NotFound, "The project does not exist."))
 }
 
 async fn fallback(State(shared): State<Arc<Shared>>, uri: Uri) -> Response {

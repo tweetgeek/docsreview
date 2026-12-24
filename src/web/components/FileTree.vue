@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { buildTree } from '../lib/tree.js';
-import { setShowIgnored, store } from '../state.js';
+import { activeProject, setShowIgnored, store } from '../state.js';
 import { t } from '../strings.js';
 import FileTreeNode from './FileTreeNode.vue';
 
@@ -10,7 +10,7 @@ const toggled = ref(new Set<string>());
 const collapseIgnored = computed(() => store.files.some((file) => !file.ignored));
 
 function storageKey(): string {
-  return `docsreview-toggled:${store.session?.root ?? ''}`;
+  return `docsreview-toggled:${activeProject.value?.root ?? ''}`;
 }
 
 function load(): Set<string> {
@@ -38,7 +38,7 @@ function onShowIgnored(event: Event): void {
 }
 
 watch(
-  () => store.session?.root,
+  () => activeProject.value?.root,
   () => {
     toggled.value = load();
   },
@@ -49,12 +49,7 @@ watch(
 <template>
   <div class="tree">
     <label class="tree-toggle">
-      <input
-        type="checkbox"
-        :checked="store.session?.showIgnored ?? false"
-        :disabled="!store.connected"
-        @change="onShowIgnored"
-      />
+      <input type="checkbox" :checked="activeProject?.showIgnored ?? false" @change="onShowIgnored" />
       {{ t.showIgnored }}
     </label>
     <ul class="tree-list tree-root">

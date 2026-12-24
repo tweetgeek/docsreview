@@ -99,37 +99,60 @@ impl App {
     /// Adds the directory as a project, or finds the project it already is, and opens it.
     pub fn add_project(&self, dir: &Path) -> Result<ProjectState, Error> {
         let root = canonical_directory(dir)?;
-        let mut warning = self.lock();
-        let mut stored = store::load(&self.data_dir, &mut warning)?;
-        let known = stored.projects.iter().find(|p| Path::new(&p.root) == root);
-        let id = match known {
-            Some(project) => project.id,
-            None => {
-                let id = stored.next_id;
-                stored.next_id += 1;
-                stored.projects.push(project(id, &root)?);
-                id
-            }
-        };
-        stored.last_opened_id = Some(id);
-        store::save(&self.data_dir, &stored)?;
-        Ok(state(stored, warning.clone()))
+        self.change(|stored| {
+            let known = stored.projects.iter().find(|p| Path::new(&p.root) == root);
+            let id = match known {
+                Some(project) => project.id,
+                None => {
+                    let id = stored.next_id;
+                    stored.next_id += 1;
+                    stored.projects.push(project(id, &root)?);
+                    id
+                }
+            };
+            stored.last_opened_id = Some(id);
+            Ok(())
+        })
     }
 
-    pub fn open_project(&self, _id: u64) -> Result<ProjectState, Error> {
-        todo!()
+    /// Makes the project the active one. Its directory may be gone: listing the files says so.
+    pub fn open_project(&self, id: u64) -> Result<ProjectState, Error> {
+        self.change(|stored| {
+            find(&mut stored.projects, id)?;
+            stored.last_opened_id = Some(id);
+            Ok(())
+        })
     }
 
-    pub fn set_show_ignored(&self, _id: u64, _value: bool) -> Result<ProjectState, Error> {
-        todo!()
+    pub fn set_show_ignored(&self, id: u64, value: bool) -> Result<ProjectState, Error> {
+        self.change(|stored| {
+            find(&mut stored.projects, id)?.show_ignored = value;
+            Ok(())
+        })
     }
 
-    pub fn list_files(&self, _id: u64) -> Result<Vec<FileEntry>, Error> {
+    pub fn list_files(&self, id: u64) -> Result<Vec<FileEntry>, Error> {
+        let mut stored = store::load(&self.data_dir, &mut self.lock())?;
+        let project = find(&mut stored.projects, id)?;
+        // Checked before the walk, or a missing directory would look like an empty project.
+        canonical_directory(Path::new(&project.root))?;
         todo!()
     }
 
     pub fn read_file(&self, _id: u64, _path: &str) -> Result<OpenFile, Error> {
         todo!()
+    }
+
+    /// Reads the list, changes it and saves it, while no other change can run.
+    fn change(
+        &self,
+        change: impl FnOnce(&mut store::Stored) -> Result<(), Error>,
+    ) -> Result<ProjectState, Error> {
+        let mut warning = self.lock();
+        let mut stored = store::load(&self.data_dir, &mut warning)?;
+        change(&mut stored)?;
+        store::save(&self.data_dir, &stored)?;
+        Ok(state(stored, warning.clone()))
     }
 
     fn lock(&self) -> MutexGuard<'_, Option<String>> {
@@ -143,6 +166,13 @@ fn state(stored: store::Stored, warning: Option<String>) -> ProjectState {
         last_opened_id: stored.last_opened_id,
         warning,
     }
+}
+
+fn find(projects: &mut [Project], id: u64) -> Result<&mut Project, Error> {
+    projects
+        .iter_mut()
+        .find(|project| project.id == id)
+        .ok_or_else(|| Error::new(ErrorKind::NotFound, "The project does not exist."))
 }
 
 /// The real path of a directory that can be listed.

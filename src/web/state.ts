@@ -1,147 +1,153 @@
-import { reactive } from 'vue';
-import type { CommentsResponse, FileEntry, FileView, SessionInfo } from '../core/types.js';
-import { api, ApiError, initToken, openEvents, type CommentPatch } from './legacyApi.js';
+import { computed, reactive } from 'vue';
+import { api, ApiError } from './api.js';
 import { DEFAULT_FONT_SCALE, parseFontScale } from './lib/fontScale.js';
-import { formatRoute, parseRoute, type Route } from './lib/route.js';
+import { formatRoute, parseRoute } from './lib/route.js';
 import { t } from './strings.js';
-
-export interface Draft {
-  line: number;
-  pane: 'raw' | 'render';
-  text: string;
-  contentHash: string;
-}
-
-export interface Editing {
-  id: string;
-  pane: 'raw' | 'render';
-  text: string;
-}
+import type { FileEntry, OpenFile, Project, ProjectState } from './types.js';
 
 interface Store {
-  session: SessionInfo | null;
+  projects: Project[];
+  activeId: number | null;
   files: FileEntry[];
-  fileView: FileView | null;
+  /** The path of the file that is open or being read. */
+  file: string | null;
+  fileView: OpenFile | null;
+  /** Shown instead of the panes. */
   fileError: string | null;
-  comments: CommentsResponse;
-  route: Route;
-  focusLine: number | null;
-  connected: boolean;
-  showResolved: boolean;
-  fontScale: number;
-  draft: Draft | null;
-  editing: Editing | null;
+  /** Shown instead of the file tree. */
+  treeError: string | null;
   error: string | null;
-  notice: string | null;
+  warning: string | null;
+  fontScale: number;
 }
 
-const REFRESH_DELAY_MS = 50;
-const NOTICE_MS = 4000;
 const FONT_SCALE_KEY = 'docsreview-font-scale';
 
 export const store = reactive<Store>({
-  session: null,
+  projects: [],
+  activeId: null,
   files: [],
+  file: null,
   fileView: null,
   fileError: null,
-  comments: { comments: [], output: '' },
-  route: parseRoute(location.hash),
-  focusLine: null,
-  connected: true,
-  showResolved: false,
-  fontScale: DEFAULT_FONT_SCALE,
-  draft: null,
-  editing: null,
+  treeError: null,
   error: null,
-  notice: null,
+  warning: null,
+  fontScale: DEFAULT_FONT_SCALE,
 });
 
-let refreshTimer: number | null = null;
-let noticeTimer: number | null = null;
+export const activeProject = computed(() => store.projects.find((project) => project.id === store.activeId));
+
+// Answers that arrive for a project or a file that is no longer open are dropped.
+let projectTurn = 0;
+let fileTurn = 0;
+let dismissedWarning: string | null = null;
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function showNotice(message: string): void {
-  store.notice = message;
-  if (noticeTimer !== null) clearTimeout(noticeTimer);
-  noticeTimer = window.setTimeout(() => {
-    store.notice = null;
-  }, NOTICE_MS);
+function apply(state: ProjectState): void {
+  store.projects = state.projects;
+  store.warning = state.warning === dismissedWarning ? null : state.warning;
 }
 
-async function loadFile(): Promise<void> {
-  const path = store.route.file;
-  if (path === null) {
-    store.fileView = null;
-    store.fileError = null;
-    return;
-  }
-  try {
-    const view = await api.file(path);
-    if (store.route.file !== path) return;
-    store.fileView = view;
-    store.fileError = null;
-  } catch (error) {
-    if (store.route.file !== path) return;
-    if (error instanceof ApiError && error.status === 404) {
-      store.fileView = null;
-      store.fileError = t.fileMissing;
-    } else if (store.fileView === null) {
-      store.fileError = messageOf(error);
-    } else {
-      store.error = messageOf(error);
-    }
-  }
+export function dismissWarning(): void {
+  dismissedWarning = store.warning;
+  store.warning = null;
 }
 
-function applyRoute(next: Route): void {
-  const fileChanged = next.file !== store.route.file;
-  store.route = next;
-  if (fileChanged) {
-    store.fileView = null;
-    store.fileError = null;
-    store.draft = null;
-    store.editing = null;
-    void loadFile();
-  }
-}
-
-export function navigate(change: Partial<Route>): void {
-  const next: Route = { ...store.route, ...change };
-  applyRoute(next);
-  const hash = formatRoute(next);
+function setAddress(): void {
+  const hash = formatRoute({ project: store.activeId, file: store.file });
   if (hash !== location.hash) location.hash = hash;
 }
 
-export function openFile(path: string, line: number | null = null): void {
-  store.focusLine = line;
-  navigate({ tab: 'files', file: path });
-}
-
-export async function refresh(): Promise<void> {
+export async function openFile(path: string | null): Promise<void> {
+  const turn = ++fileTurn;
+  const id = store.activeId;
+  store.file = path;
+  store.fileError = null;
+  if (store.fileView?.path !== path) store.fileView = null;
+  setAddress();
+  if (id === null || path === null) return;
   try {
-    const [session, files, comments] = await Promise.all([api.session(), api.files(), api.comments()]);
-    store.session = session;
-    store.files = files;
-    store.comments = comments;
-    if (store.route.file === null && files.length > 0) {
-      navigate({ file: files[0]!.path });
-      return;
-    }
-    await loadFile();
+    const view = await api.readFile(id, path);
+    if (turn === fileTurn) store.fileView = view;
   } catch (error) {
-    store.error = messageOf(error);
+    if (turn !== fileTurn) return;
+    store.fileView = null;
+    store.fileError = error instanceof ApiError && error.kind === 'not-found' ? t.fileMissing : messageOf(error);
   }
 }
 
-function scheduleRefresh(): void {
-  if (refreshTimer !== null) return;
-  refreshTimer = window.setTimeout(() => {
-    refreshTimer = null;
-    void refresh();
-  }, REFRESH_DELAY_MS);
+/** Forgets what belongs to the previous project and returns the turn of the new one. */
+function switchTo(id: number, file: string | null): number {
+  fileTurn++;
+  store.activeId = id;
+  store.files = [];
+  store.file = file;
+  store.fileView = null;
+  store.fileError = null;
+  store.treeError = null;
+  store.error = null;
+  setAddress();
+  return ++projectTurn;
+}
+
+/** Reads the files of the active project from disk and opens `file`, or else the first one. */
+async function loadFiles(id: number, file: string | null): Promise<void> {
+  const turn = projectTurn;
+  try {
+    const files = await api.listFiles(id);
+    if (turn !== projectTurn) return;
+    store.files = files;
+  } catch (error) {
+    if (turn === projectTurn) store.treeError = messageOf(error);
+    return;
+  }
+  await openFile(file ?? store.files[0]?.path ?? null);
+}
+
+export async function openProject(id: number, file: string | null = null): Promise<void> {
+  const turn = switchTo(id, file);
+  try {
+    const state = await api.openProject(id);
+    if (turn !== projectTurn) return;
+    apply(state);
+  } catch (error) {
+    if (turn !== projectTurn) return;
+    store.error = messageOf(error);
+  }
+  await loadFiles(id, file);
+}
+
+export async function addProject(): Promise<void> {
+  let state: ProjectState | null;
+  try {
+    state = await api.addProject();
+  } catch (error) {
+    store.error = messageOf(error);
+    return;
+  }
+  if (state === null || state.lastOpenedId === null) return;
+  apply(state);
+  switchTo(state.lastOpenedId, null);
+  await loadFiles(state.lastOpenedId, null);
+}
+
+export async function setShowIgnored(value: boolean): Promise<void> {
+  const id = store.activeId;
+  if (id === null) return;
+  const turn = projectTurn;
+  try {
+    const state = await api.setShowIgnored(id, value);
+    if (turn !== projectTurn) return;
+    apply(state);
+  } catch (error) {
+    if (turn === projectTurn) store.error = messageOf(error);
+    return;
+  }
+  await loadFiles(id, store.file);
 }
 
 export function setFontScale(scale: number): void {
@@ -164,117 +170,29 @@ function restoreFontScale(): void {
   setFontScale(parseFontScale(stored));
 }
 
+/** Follows an address that the reviewer changed, for example with the back button. */
+function followAddress(): void {
+  const { project, file } = parseRoute(location.hash);
+  if (project !== store.activeId) {
+    const known = store.projects.find((item) => item.id === project);
+    if (known !== undefined) void openProject(known.id, file);
+  } else if (file !== store.file) {
+    void openFile(file);
+  }
+}
+
 export async function init(): Promise<void> {
-  initToken();
   restoreFontScale();
-  window.addEventListener('hashchange', () => applyRoute(parseRoute(location.hash)));
-  await refresh();
-  openEvents(scheduleRefresh, (connected) => {
-    const reconnected = connected && !store.connected;
-    store.connected = connected;
-    if (reconnected) scheduleRefresh();
-  });
-}
-
-async function run(action: () => Promise<unknown>): Promise<boolean> {
-  let ok = true;
+  window.addEventListener('hashchange', followAddress);
+  const address = parseRoute(location.hash);
   try {
-    await action();
-    store.error = null;
+    const state = await api.listProjects();
+    apply(state);
+    const named = state.projects.find((project) => project.id === address.project);
+    const id = named?.id ?? state.lastOpenedId;
+    // The file of the address belongs to its project only.
+    if (id !== null) await openProject(id, named === undefined ? null : address.file);
   } catch (error) {
     store.error = messageOf(error);
-    ok = false;
   }
-  await refresh();
-  return ok;
-}
-
-export function startDraft(line: number, pane: Draft['pane']): void {
-  if (!store.connected || store.fileView === null) return;
-  store.draft = { line, pane, text: '', contentHash: store.fileView.contentHash };
-}
-
-let submitting = false;
-let handingOff = false;
-
-export async function submitDraft(text: string): Promise<void> {
-  if (submitting) return;
-  submitting = true;
-  try {
-    await saveDraft(text);
-  } finally {
-    submitting = false;
-  }
-}
-
-async function saveDraft(text: string): Promise<void> {
-  const view = store.fileView;
-  const draft = store.draft;
-  if (view === null || draft === null || text.trim() === '') return;
-  draft.text = text;
-  let stale = false;
-  try {
-    await api.addComment(view.path, draft.line, text, draft.contentHash);
-    store.draft = null;
-    store.error = null;
-  } catch (error) {
-    stale = error instanceof ApiError && error.status === 409;
-    store.error = stale ? t.fileChangedWhileCommenting : messageOf(error);
-  }
-  await refresh();
-  const current = store.fileView;
-  if (stale && store.draft === draft && current !== null && current.path === view.path) {
-    draft.contentHash = current.contentHash;
-  }
-}
-
-export function updateComment(id: string, patch: CommentPatch): Promise<boolean> {
-  return run(() => api.patchComment(id, patch));
-}
-
-export function removeComment(id: string): Promise<boolean> {
-  return run(() => api.deleteComment(id));
-}
-
-export function removeResolved(): Promise<boolean> {
-  return run(() => api.deleteResolved());
-}
-
-export function setShowIgnored(value: boolean): Promise<boolean> {
-  return run(() => api.setShowIgnored(value));
-}
-
-export async function changeRoot(path: string): Promise<boolean> {
-  try {
-    await api.setRoot(path);
-  } catch (error) {
-    store.error = messageOf(error);
-    return false;
-  }
-  store.error = null;
-  navigate({ tab: 'files', file: null });
-  await refresh();
-  return true;
-}
-
-export async function copyAndHandOff(): Promise<boolean> {
-  if (handingOff) return false;
-  handingOff = true;
-  try {
-    return await copyThenHandOff();
-  } finally {
-    handingOff = false;
-  }
-}
-
-async function copyThenHandOff(): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(store.comments.output);
-  } catch {
-    store.error = t.copyFailed;
-    return false;
-  }
-  const done = await run(() => api.handoff());
-  if (done) showNotice(t.copied);
-  return done;
 }

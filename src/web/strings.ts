@@ -12,6 +12,8 @@ export const t = {
 
   projects: 'Projects',
   noProjects: 'No projects yet.',
+  addFirstProject: 'Add your first project: a directory with Markdown files.',
+  addProject: 'Add project',
   projectPathPrompt: 'Path of the project directory',
   serverUnreachable: 'Cannot reach the server.',
 

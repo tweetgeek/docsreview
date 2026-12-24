@@ -35,10 +35,10 @@ Test kinds: `core` = `crates/core/tests`, `http` = `crates/test-server/tests`, `
 
 ## 3. Projects: adding, opening and remembering
 
-- [ ] 3.1 Implement adding, opening and saving projects in the core. Green: 1.2, 1.3, the rest of 1.4 except `show_ignored_is_kept_per_project_after_restart`
-- [ ] 3.2 Add the HTTP routes and the commands, with the native picker opened from an asynchronous Rust command. Green: 1.9 `invalid_bodies_are_400_and_change_nothing`, 1.11 for these commands and `add_project_ignores_a_path_sent_by_the_ui`
-- [ ] 3.3 Delete the comment components, `DirPicker.vue`, `lib/blocks.ts`, drafts, tabs and live events from the UI; keep `src/core` unchanged. Verify: `npm run typecheck` and `npx vitest run tests/core` pass
-- [ ] 3.4 Rewrite `state.ts` and `lib/route.ts` for projects; build the project panel, the invitation for an empty list, the header path and the error and warning banners, with texts in `strings.ts`. Green: 1.13, the route tests of 1.14, 1.18 except the cases that need the file tree
+- [x] 3.1 Implement adding, opening and saving projects in the core. Green: 1.2, 1.3, the rest of 1.4 except `show_ignored_is_kept_per_project_after_restart`
+- [x] 3.2 Add the HTTP routes and the commands, with the native picker opened from an asynchronous Rust command. Green: 1.9 `invalid_bodies_are_400_and_change_nothing`, 1.11 for these commands and `add_project_ignores_a_path_sent_by_the_ui`
+- [x] 3.3 Delete the comment components, `DirPicker.vue`, `lib/blocks.ts`, drafts, tabs and live events from the UI; keep `src/core` unchanged. Verify: `npm run typecheck` and `npx vitest run tests/core` pass
+- [x] 3.4 Rewrite `state.ts` and `lib/route.ts` for projects; build the project panel, the invitation for an empty list, the header path and the error and warning banners, with texts in `strings.ts`. Green: 1.13, the route tests of 1.14, 1.18 except the cases that need the file tree
 
 ## 4. File tree and ignore rules
 
