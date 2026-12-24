@@ -65,7 +65,6 @@ review:
     - "Security: the server stays local-only; token and host checks cover every API route; no file access outside the working directory"
     - "Domain terms in code, UI and docs follow CONTEXT.md"
     - "UI text lives in src/web/strings.ts, in English"
-    - "A change to handoff or round behaviour agrees with docs/adr/0001"
   test_kinds:
     - "Domain logic (src/core) -> unit test"
     - "Server route or file handling -> test in tests/server"

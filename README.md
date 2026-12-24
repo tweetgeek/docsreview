@@ -74,7 +74,7 @@ npm run dev:web                     # Vite with a proxy to the API
 
 Then open `http://localhost:5173/?token=dev`.
 
-The glossary is in `CONTEXT.md` and architectural decisions are in `docs/adr/`.
+The glossary is in `CONTEXT.md`.
 
 ## License
 
