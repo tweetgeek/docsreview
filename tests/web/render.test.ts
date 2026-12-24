@@ -125,6 +125,44 @@ describe('renderMarkdown', () => {
     expect(html).toContain('<hr');
   });
 
+  it('keeps the source line numbers of code blocks below frontmatter', () => {
+    const html = renderMarkdown('---\nname: x\n---\n\n```sh\nls\n```\n\n    indented\n');
+    expect(html).toContain('<pre class="code-block" data-line-start="5" data-line-end="7" data-lang="sh">');
+    expect(blocks(html).filter(([tag]) => tag === 'span')).toEqual([
+      ['span', 6, 6],
+      ['span', 9, 9],
+    ]);
+  });
+
+  it('puts code lines next to each other so that no extra text appears between them', () => {
+    expect(renderMarkdown('```\na\nb\n```\n')).toMatch(/>a<\/span><span [^>]*>b<\/span><\/code>/);
+  });
+
+  it('takes the language from the first word of the fence info and leaves it out when there is none', () => {
+    expect(renderMarkdown('```   sh   title\nls\n```\n')).toContain('data-lang="sh">');
+    expect(renderMarkdown('```\nls\n```\n')).toContain('<pre class="code-block" data-line-start="1" data-line-end="3"><code>');
+    expect(renderMarkdown('    ls\n')).toContain('<pre class="code-block" data-line-start="1" data-line-end="1"><code>');
+  });
+
+  it('does not turn a bare address into a link', () => {
+    expect(renderMarkdown('see https://example.com today\n')).not.toContain('<a ');
+  });
+
+  it('aligned table cells use classes and no inline styles', () => {
+    const html = renderMarkdown('| l | c | r | n |\n|:--|:-:|--:|---|\n| 1 | 2 | 3 | 4 |\n');
+    expect(html).not.toContain('style=');
+    const classes = [...html.matchAll(/<(?:th|td)(\s[^>]*)?>/g)].map(
+      (cell) => /class="([^"]*)"/.exec(cell[1] ?? '')?.[1] ?? '',
+    );
+    expect(classes).toHaveLength(8);
+    for (const row of [classes.slice(0, 4), classes.slice(4)]) {
+      expect(row[0]).toContain('left');
+      expect(row[1]).toContain('center');
+      expect(row[2]).toContain('right');
+      expect(row[3]).not.toMatch(/left|center|right/);
+    }
+  });
+
   it('renders an empty file as nothing', () => {
     expect(renderMarkdown('')).toBe('');
   });

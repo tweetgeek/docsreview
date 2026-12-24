@@ -1,0 +1,56 @@
+{
+  "commands": [
+    {
+      "method": "addProject",
+      "command": "add_project",
+      "args": {},
+      "response": {
+        "projects": [{ "id": 7, "name": "app", "root": "/work/app", "showIgnored": false }],
+        "lastOpenedId": 7,
+        "warning": null
+      }
+    },
+    {
+      "method": "listProjects",
+      "command": "list_projects",
+      "args": {},
+      "response": {
+        "projects": [{ "id": 7, "name": "app", "root": "/work/app", "showIgnored": false }],
+        "lastOpenedId": 7,
+        "warning": null
+      }
+    },
+    {
+      "method": "openProject",
+      "command": "open_project",
+      "args": { "id": 7 },
+      "response": {
+        "projects": [{ "id": 7, "name": "app", "root": "/work/app", "showIgnored": false }],
+        "lastOpenedId": 7,
+        "warning": null
+      }
+    },
+    {
+      "method": "setShowIgnored",
+      "command": "set_show_ignored",
+      "args": { "id": 7, "value": true },
+      "response": {
+        "projects": [{ "id": 7, "name": "app", "root": "/work/app", "showIgnored": true }],
+        "lastOpenedId": 7,
+        "warning": null
+      }
+    },
+    {
+      "method": "listFiles",
+      "command": "list_files",
+      "args": { "id": 7 },
+      "response": [{ "path": "docs/a.md", "ignored": false }]
+    },
+    {
+      "method": "readFile",
+      "command": "read_file",
+      "args": { "id": 7, "path": "docs/a.md" },
+      "response": { "path": "docs/a.md", "content": "# A\n", "tooLarge": false }
+    }
+  ]
+}

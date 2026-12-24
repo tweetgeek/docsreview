@@ -43,6 +43,7 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.1.6",
+    "@tauri-apps/api": "^2.13.0",
     "chokidar": "^5.0.0",
     "diff": "^9.0.0",
     "hono": "^4.13.28",
@@ -53,6 +54,7 @@
     "@playwright/test": "^1.63.0",
     "@stryker-mutator/core": "^10.2.0",
     "@stryker-mutator/vitest-runner": "^10.2.0",
+    "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^24.0.0",
     "@vitejs/plugin-vue": "^6.0.9",
     "markdown-it": "^15.0.2",

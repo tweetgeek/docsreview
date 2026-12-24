@@ -1,46 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import type { FileEntry } from '../../src/core/types.js';
-import { findBlockIndex } from '../../src/web/lib/blocks.js';
-import { formatRoute, parseRoute } from '../../src/web/lib/route.js';
-import { buildTree } from '../../src/web/lib/tree.js';
-import { needsCheckQuestion } from '../../src/web/strings.js';
+import { formatRoute as formatCurrent, parseRoute } from '../../src/web/lib/route.js';
+import { buildTree as buildCurrent, type TreeNode } from '../../src/web/lib/tree.js';
+import type { FileEntry } from '../../src/web/types.js';
+
+// The signatures these take once routes name a project (task 3.4) and files carry no comments (task 4.3).
+const formatRoute = formatCurrent as unknown as (route: { project: number | null; file: string | null }) => string;
+const buildTree = buildCurrent as unknown as (files: FileEntry[]) => TreeNode[];
 
 function entry(path: string, overrides: Partial<FileEntry> = {}): FileEntry {
-  return { path, openComments: 0, ignored: false, roundStatus: 'unchanged', ...overrides };
+  return { path, ignored: false, ...overrides };
 }
-
-describe('findBlockIndex', () => {
-  const blocks = [
-    { start: 1, end: 1 },
-    { start: 3, end: 4 },
-    { start: 7, end: 9 },
-    { start: 8, end: 9 },
-    { start: 12, end: 12 },
-  ];
-
-  it('returns the block that contains the line', () => {
-    expect(findBlockIndex(blocks, 4)).toBe(1);
-  });
-
-  it('prefers the innermost of nested blocks', () => {
-    expect(findBlockIndex(blocks, 8)).toBe(3);
-    expect(findBlockIndex(blocks, 7)).toBe(2);
-  });
-
-  it('falls back to the nearest block above a line that belongs to no block', () => {
-    expect(findBlockIndex(blocks, 5)).toBe(1);
-    expect(findBlockIndex(blocks, 11)).toBe(3);
-    expect(findBlockIndex(blocks, 99)).toBe(4);
-  });
-
-  it('falls back to the first block for a line above every block', () => {
-    expect(findBlockIndex([{ start: 3, end: 4 }], 1)).toBe(0);
-  });
-
-  it('returns -1 when there are no blocks', () => {
-    expect(findBlockIndex([], 1)).toBe(-1);
-  });
-});
 
 describe('buildTree', () => {
   it('nests files in directories, directories first, sorted by name', () => {
@@ -65,16 +34,12 @@ describe('buildTree', () => {
     expect(tree[1]!.children[0]).toMatchObject({ name: 'pkg', ignored: true });
   });
 
-  it('sums open comments of the files inside a directory', () => {
-    const tree = buildTree([
-      entry('docs/a.md', { openComments: 2 }),
-      entry('docs/adr/0001.md', { openComments: 1 }),
-      entry('README.md'),
-    ]);
-    expect(tree.map((node) => [node.name, node.openComments])).toEqual([
-      ['docs', 3],
-      ['README.md', 0],
-    ]);
+  it('puts a directory before a file that sorts ahead of it, at every depth', () => {
+    const tree = buildTree([entry('a.md'), entry('m.md'), entry('zeta/b.md'), entry('zeta/deep/c.md'), entry('zeta/a.md')]);
+    expect(tree.map((node) => node.name)).toEqual(['zeta', 'a.md', 'm.md']);
+    expect(tree[0]!.children.map((node) => node.name)).toEqual(['deep', 'a.md', 'b.md']);
+    expect(tree[0]!.children[0]!.path).toBe('zeta/deep');
+    expect(tree[1]!.children).toEqual([]);
   });
 
   it('returns an empty tree for no files', () => {
@@ -83,26 +48,28 @@ describe('buildTree', () => {
 });
 
 describe('route', () => {
-  it('defaults to the files tab with nothing selected', () => {
-    expect(parseRoute('')).toEqual({ tab: 'files', file: null });
+  it('defaults to no project and no file', () => {
+    expect(parseRoute('')).toEqual({ project: null, file: null });
   });
 
-  it('round-trips a file name with spaces, Polish letters and a hash sign', () => {
-    const route = { tab: 'comments' as const, file: 'docs/Rollout plan café #2.md' };
+  it('round-trips a project and a file name with spaces, accented letters and a hash sign', () => {
+    const route = { project: 12, file: 'docs/Rollout plan café #2 & more.md' };
+    expect(formatRoute(route).startsWith('#')).toBe(true);
     expect(parseRoute(formatRoute(route))).toEqual(route);
   });
 
-  it('falls back to the files tab for an unknown tab', () => {
-    expect(parseRoute('#tab=settings&file=a.md')).toEqual({ tab: 'files', file: 'a.md' });
+  it('reads the address with or without the leading hash sign', () => {
+    expect(parseRoute('project=3&file=a.md')).toEqual({ project: 3, file: 'a.md' });
+    expect(parseRoute('#project=3&file=a.md')).toEqual({ project: 3, file: 'a.md' });
   });
-});
 
-describe('needsCheckQuestion', () => {
-  it('uses the right Polish plural form', () => {
-    expect(needsCheckQuestion(1)).toBe('1 comment from the previous round has a changed line.');
-    expect(needsCheckQuestion(2)).toBe('2 comments from the previous round have a changed line.');
-    expect(needsCheckQuestion(5)).toBe('5 comments from the previous round have a changed line.');
-    expect(needsCheckQuestion(12)).toBe('12 comments from the previous round have a changed line.');
-    expect(needsCheckQuestion(22)).toBe('22 comments from the previous round have a changed line.');
+  it('takes a project that is not a positive whole number as none', () => {
+    for (const value of ['abc', '', '1.5', '-1']) {
+      expect(parseRoute(`#project=${value}&file=a.md`), value).toEqual({ project: null, file: 'a.md' });
+    }
+  });
+
+  it('leaves out of the address what is not chosen', () => {
+    expect(formatRoute({ project: 2, file: null })).toBe('#project=2');
   });
 });

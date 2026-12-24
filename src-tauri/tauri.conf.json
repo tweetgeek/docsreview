@@ -1,0 +1,11 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "DocsReview",
+  "identifier": "skeleton.invalid",
+  "build": {
+    "frontendDist": "../dist/web"
+  },
+  "app": {
+    "windows": []
+  }
+}
