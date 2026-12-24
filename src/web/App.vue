@@ -1,82 +1,42 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import CommentsView from './components/CommentsView.vue';
-import DirPicker from './components/DirPicker.vue';
-import FilesView from './components/FilesView.vue';
-import { FONT_SCALES, formatFontScale, largerFontScale, smallerFontScale, DEFAULT_FONT_SCALE } from './lib/fontScale.js';
-import { init, navigate, setFontScale, store } from './state.js';
+import { api } from './api.js';
 import { t } from './strings.js';
+import type { ProjectState } from './types.js';
 
-const pickerOpen = ref(false);
-const warningDismissed = ref(false);
+const state = ref<ProjectState | null>(null);
+const error = ref<string | null>(null);
 
-const openCount = computed(
-  () => store.comments.comments.filter((comment) => comment.status === 'open' && !comment.fileMissing).length,
-);
+const active = computed(() => state.value?.projects.find((project) => project.id === state.value?.lastOpenedId));
 
-onMounted(init);
+onMounted(async () => {
+  try {
+    state.value = await api.listProjects();
+  } catch (failure) {
+    error.value = failure instanceof Error ? failure.message : String(failure);
+  }
+});
 </script>
 
 <template>
   <div class="app">
     <header class="header">
       <strong class="app-name">{{ t.appName }}</strong>
-      <nav class="tabs">
-        <button type="button" :class="{ active: store.route.tab === 'files' }" @click="navigate({ tab: 'files' })">
-          {{ t.tabFiles }}
-        </button>
-        <button
-          type="button"
-          :class="{ active: store.route.tab === 'comments' }"
-          @click="navigate({ tab: 'comments' })"
-        >
-          {{ t.tabComments }} ({{ openCount }})
-        </button>
-      </nav>
-      <span class="root" :title="store.session?.root">{{ store.session?.root }}</span>
-      <div class="font-scale" role="group" :aria-label="t.fontSize">
-        <button
-          type="button"
-          :title="t.fontSmaller"
-          :aria-label="t.fontSmaller"
-          :disabled="store.fontScale <= FONT_SCALES[0]!"
-          @click="setFontScale(smallerFontScale(store.fontScale))"
-        >
-          A−
-        </button>
-        <button
-          type="button"
-          class="font-scale-value"
-          :title="t.fontReset"
-          :aria-label="`${t.fontReset} (${formatFontScale(store.fontScale)})`"
-          @click="setFontScale(DEFAULT_FONT_SCALE)"
-        >
-          {{ formatFontScale(store.fontScale) }}
-        </button>
-        <button
-          type="button"
-          :title="t.fontLarger"
-          :aria-label="t.fontLarger"
-          :disabled="store.fontScale >= FONT_SCALES.at(-1)!"
-          @click="setFontScale(largerFontScale(store.fontScale))"
-        >
-          A+
-        </button>
-      </div>
-      <button type="button" :disabled="!store.connected" @click="pickerOpen = true">{{ t.changeDir }}</button>
+      <span class="root" :title="active?.root">{{ active?.root }}</span>
     </header>
-    <div v-if="!store.connected" class="banner error" role="alert">{{ t.connectionLost }}</div>
-    <div v-if="store.session?.warning && !warningDismissed" class="banner warning" role="alert">
-      {{ store.session.warning }}
-      <button type="button" @click="warningDismissed = true">{{ t.dismiss }}</button>
+    <div v-if="state?.warning" class="banner warning" role="alert">{{ state.warning }}</div>
+    <div v-if="error !== null" class="banner error" role="alert">{{ error }}</div>
+    <div class="files-view">
+      <aside class="sidebar">
+        <nav :aria-label="t.projects">
+          <ul>
+            <li v-for="project in state?.projects" :key="project.id" :title="project.root">{{ project.name }}</li>
+          </ul>
+        </nav>
+      </aside>
+      <section class="main">
+        <div v-if="state?.projects.length === 0" class="empty">{{ t.noProjects }}</div>
+      </section>
     </div>
-    <div v-if="store.error !== null" class="banner error" role="alert">
-      {{ store.error }}
-      <button type="button" @click="store.error = null">{{ t.dismiss }}</button>
-    </div>
-    <div v-if="store.notice !== null" class="banner notice" role="status">{{ store.notice }}</div>
-    <FilesView v-if="store.route.tab === 'files'" @change-dir="pickerOpen = true" />
-    <CommentsView v-else />
-    <DirPicker v-if="pickerOpen" @close="pickerOpen = false" />
   </div>
 </template>

@@ -110,6 +110,24 @@ fn refuses_missing_wrong_and_partial_tokens() {
 }
 
 #[test]
+fn refuses_a_wrong_token_of_the_right_length() {
+    let server = Running::start();
+    server.add_project("handbook");
+    let host = server.host();
+    let wrong = format!("Bearer {}x", &TOKEN[..TOKEN.len() - 1]);
+
+    let response = server.raw(
+        "GET",
+        "/api/projects",
+        &[("Host", &host), ("Authorization", &wrong)],
+        None,
+    );
+
+    assert_eq!(response.status, 401);
+    assert!(!response.text().contains("handbook"));
+}
+
+#[test]
 fn refuses_a_token_in_the_address() {
     let server = Running::start();
     server.add_project("handbook");

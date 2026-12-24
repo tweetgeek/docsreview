@@ -1,6 +1,10 @@
+mod commands;
+
 use std::path::PathBuf;
 
-use tauri::{Builder, Runtime};
+use docsreview_core::App;
+use tauri::{AppHandle, Builder, Manager, Runtime};
+use tauri_plugin_dialog::DialogExt;
 
 /// The only way a directory enters the application. Managed as Tauri state,
 /// next to `docsreview_core::App`.
@@ -17,10 +21,26 @@ impl DirectoryPicker {
 }
 
 /// Registers the commands and plugins shared by the application and its tests.
-pub fn configure<R: Runtime>(_builder: Builder<R>) -> Builder<R> {
-    todo!()
+pub fn configure<R: Runtime>(builder: Builder<R>) -> Builder<R> {
+    builder
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .invoke_handler(tauri::generate_handler![commands::list_projects])
+}
+
+/// The picker of the operating system. It must not be called on the main thread.
+fn pick_directory<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
+    app.dialog().file().blocking_pick_folder()?.into_path().ok()
 }
 
 pub fn run() {
-    todo!()
+    configure(Builder::default())
+        .setup(|app| {
+            app.manage(App::new(app.path().app_data_dir()?));
+            let handle = app.handle().clone();
+            app.manage(DirectoryPicker::new(move || pick_directory(&handle)));
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("DocsReview cannot start");
 }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import type { DirListing } from '../../core/types.js';
-import { api } from '../api.js';
+import { api } from '../legacyApi.js';
 import { changeRoot, store } from '../state.js';
 import { t } from '../strings.js';
 

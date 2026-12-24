@@ -1,6 +1,6 @@
 import { reactive } from 'vue';
 import type { CommentsResponse, FileEntry, FileView, SessionInfo } from '../core/types.js';
-import { api, ApiError, initToken, openEvents, type CommentPatch } from './api.js';
+import { api, ApiError, initToken, openEvents, type CommentPatch } from './legacyApi.js';
 import { DEFAULT_FONT_SCALE, parseFontScale } from './lib/fontScale.js';
 import { formatRoute, parseRoute, type Route } from './lib/route.js';
 import { t } from './strings.js';

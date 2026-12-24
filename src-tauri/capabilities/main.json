@@ -1,0 +1,18 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "The operations of DocsReview and the opening of external links, for the main window only",
+  "windows": ["main"],
+  "permissions": [
+    "allow-list-projects",
+    "allow-add-project",
+    "allow-open-project",
+    "allow-set-show-ignored",
+    "allow-list-files",
+    "allow-read-file",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [{ "url": "http://*" }, { "url": "https://*" }, { "url": "mailto:*" }]
+    }
+  ]
+}

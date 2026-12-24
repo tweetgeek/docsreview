@@ -10,6 +10,11 @@ export const t = {
   connectionLost: 'Lost connection to the server. Retrying…',
   dismiss: 'Dismiss',
 
+  projects: 'Projects',
+  noProjects: 'No projects yet.',
+  projectPathPrompt: 'Path of the project directory',
+  serverUnreachable: 'Cannot reach the server.',
+
   showIgnored: 'Show ignored',
   showResolved: 'Show resolved',
   noFiles: 'No .md files in this directory.',

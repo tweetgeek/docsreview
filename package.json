@@ -35,10 +35,15 @@
   "scripts": {
     "dev:server": "DOCSREVIEW_TOKEN=dev tsx watch src/server/cli.ts --no-open",
     "dev:web": "vite",
-    "build": "vite build && tsc -p tsconfig.server.json",
+    "build": "vite build",
+    "build:http": "vite build --mode http",
+    "app:dev": "tauri dev",
+    "app:build": "tauri build --bundles app",
     "typecheck": "vue-tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.server.json",
+    "lint:rust": "cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings",
     "test": "vitest run",
-    "test:e2e": "npm run build && playwright test",
+    "test:rust": "cargo test --workspace --locked",
+    "test:e2e": "npm run build:http && cargo build -p docsreview-test-server --locked && playwright test",
     "demo": "npm run build && node scripts/record-demo.mjs"
   },
   "dependencies": {
