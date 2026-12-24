@@ -1,0 +1,45 @@
+# Tasks
+
+Test kinds: `core` = `crates/core/tests`, `http` = `crates/test-server/tests`, `ipc` = `src-tauri/tests`, `unit` = Vitest, `e2e` = Playwright. Scenario names refer to the delta specs, D and O numbers to `design.md`.
+
+## 1. Tests (red)
+
+- [ ] 1.1 Compile-only skeleton, no behaviour: `notify` in `crates/core/Cargo.toml` and `Cargo.lock`; `watch.rs` with `App::watch`, `Watch` and the grouping function of D4 as `todo!()`; `watchProject` in `Transport` with throwing bodies in both transports; `src/web/lib/coalesce.ts` with a throwing body. Verify: `cargo test --workspace --locked --no-run` and `npm run typecheck` pass
+- [ ] 1.2 `core`, new `watch_grouping.rs`, without the file system: `a_burst_gives_one_signal_after_its_last_change` ("A burst of changes"), `continuous_changes_give_signals_before_they_end` ("Continuous writing"), `changes_after_a_pause_give_another_signal`, `an_open_group_is_dropped_when_the_watch_ends`
+- [ ] 1.3 `core`, new `watch.rs`, what gives a signal: `a_changed_markdown_file_signals` (also an atomic save through a temporary file), `added_deleted_and_renamed_files_signal`, `a_renamed_moved_or_deleted_directory_signals`, `a_gitignore_in_the_project_signals` (root and nested; added, changed, deleted)
+- [ ] 1.4 `core`, `watch.rs`, what does not: `git_node_modules_and_application_data_do_not_signal` ("Skipped directories"), `other_files_do_not_signal` ("Files that are not Markdown"), `reading_the_project_does_not_signal`, `an_unreadable_subdirectory_does_not_stop_the_rest` ("An unreadable subdirectory"). Each ends with a change that must signal
+- [ ] 1.5 `core`, `watch.rs`: `a_gitignore_above_the_project_in_its_repository_signals` ("A .gitignore above the project"), `other_files_above_the_project_do_not_signal`, `a_gitignore_above_a_project_outside_a_repository_does_not_signal`
+- [ ] 1.6 `core`, `watch.rs`, life of a watch: `a_dropped_watch_gives_no_more_signals`, `a_project_directory_that_returns_signals_again` (macOS only, "The directory of the project disappears and returns"), `unknown_projects_and_missing_directories_cannot_be_watched`; extend `using_every_operation_leaves_the_project_untouched` in `files.rs` with watching
+- [ ] 1.7 `http`, new `changes.rs`, with a helper in `common/mod.rs` that reads an open response piece by piece: `each_group_of_changes_sends_one_message` ("Receiving changes"), `clients_get_only_the_changes_of_their_project` ("Several clients"), `a_project_that_cannot_be_watched_is_refused` (404 and 400 with JSON); add the route to `every_operation_checks_the_token_and_the_host` in `access.rs` ("Access to the stream")
+- [ ] 1.8 `ipc`, `contract.rs`: add `watch_project` to `tests/fixtures/ipc-contract.json` with `{"id": 7, "onChange": "__CHANNEL__:1"}` and the answer `null`, so that `every_contract_command_is_answered` covers it; `changes_reach_the_channel_of_the_window` and `watching_another_project_ends_the_previous_watch` ("Changes of the previous project"), both through `Builder::channel_interceptor`
+- [ ] 1.9 `unit`, `tests/release/app.test.ts`: add `allow-watch-project` to the expected permissions; the object with the opener scope stays the only other entry
+- [ ] 1.10 `unit`, `tests/web/transport.test.ts`: extend `tauri transport sends exactly the contract calls` with a fake `Channel`; add `tauri transport starts watches one after another` ("Switching quickly"), `a failed watch does not block the next one`, `http transport reads changes from a stream with the token in the header only`, `a new watch ends the previous stream and silences its callback`, `a refused watch is an ApiError`
+- [ ] 1.11 `unit`, new `tests/web/coalesce.test.ts`: `calls during a run cause exactly one more run` ("Changes during a refresh"), `runs again after an idle time`, `a failed run does not block the next one`
+- [ ] 1.12 `unit`, `tests/web/state.test.ts`, with `watchProject` in the fake api: `a signal reads the list and the open file again`, `keeps the same view when the content has not changed` ("Another file changes"), `keeps the old view until the new content arrives`, `a deleted open file shows the message and opens no other file`, `a file that comes back is shown again`, `an open file that becomes ignored stays open`, `opens the first file when nothing was open` ("The first file of an empty project"), `a refresh leaves the address and the history alone`, `drops the refreshed content when another file was opened meanwhile`
+- [ ] 1.13 `unit`, `tests/web/state.test.ts`, projects: `watches a project before reading its list` ("A change while the project is being opened"; also for an added project), `ignores signals of the previous project` ("Changes of the previous project"), `a slow refresh of the previous project does not delay the next one`, `a tree error disappears when the directory is back`, `says when changes cannot be watched and still shows the files` ("Watching does not start"), `a missing directory shows only its own error`
+- [ ] 1.14 `e2e`, `preview.spec.ts`: `a change on disk appears in both panes` ("The open file changes"), `a refresh keeps the scroll position of both panes` ("Reading position"), `a change of another file keeps the selection` ("Another file changes"), `a deleted open file shows a message and comes back` ("The open file is deleted", "The file comes back"), `a renamed open file shows a message and its new name in the tree`, `the only file being deleted shows the message about the file`
+- [ ] 1.15 `e2e`, `tree.spec.ts`: `files added, deleted and renamed on disk change the tree`, `a renamed directory moves its files in the tree`, `a refresh keeps collapsed directories`, `a changed gitignore hides and shows files` (with an open file that becomes ignored), `the first file added to an empty project opens`
+- [ ] 1.16 `e2e`, `projects.spec.ts`: `after switching, changes of the new project appear` ("After switching the project"), `going back after a refresh opens the previous project` ("Navigation history"), `a project directory that disappears shows an error and returns`
+- [ ] 1.17 `e2e`, keep the meaning of existing tests: `a deleted file shows a message` and `reopening a file shows new content` in `preview.spec.ts`, and the second half of `switching back shows a file added on disk` in `projects.spec.ts`, block the stream of changes in the browser, so that they still prove reading on opening
+
+## 2. A change on disk reaches the web view
+
+- [ ] 2.1 Implement the grouping of D4 in `crates/core`. Green: 1.2
+- [ ] 2.2 Implement `App::watch` with the recursive watch and the filter of D1 and D2. Green: 1.3, 1.4, 1.6
+- [ ] 2.3 Watch the directories between the project and its repository root as in D3, with one shared function in `ignore_rules.rs`. Green: 1.5; the tests in `ignore_rules.rs` stay green
+- [ ] 2.4 Add the command `watch_project` with its slot (D5), to `build.rs`, `generate_handler!` and the generated permission file; add `allow-watch-project` to `src-tauri/capabilities/main.json` (protected, approved in O2, nothing else in the file changes). Green: 1.8, 1.9
+- [ ] 2.5 Add `GET /api/projects/{id}/changes` to the test server (D5), with `futures-core` and the `sync` feature of `tokio`. Green: 1.7
+- [ ] 2.6 Implement `watchProject` in both transports (D6). Green: 1.10; `application bundle contains no HTTP, token or path prompt code` stays green
+
+## 3. The window follows the disk
+
+- [ ] 3.1 Implement `src/web/lib/coalesce.ts` (D7, "One at a time"). Green: 1.11
+- [ ] 3.2 Watch and refresh in `state.ts` as in D7, with the message of D8 in `strings.ts`. Green: 1.12, 1.13, 1.16, 1.17, and 1.14 and 1.15 except the case in 3.3
+- [ ] 3.3 Show the message about a missing file before the one about an empty list in `FilesView.vue` (D8). Green: 1.14 `the only file being deleted shows the message about the file`; `a project without visible files points to the switch` stays green
+- [ ] 3.4 Documentation: replace "Changes made on disk are not watched yet" in `README.md` with what is followed, what is skipped and the platforms; add "Refresh" to `CONTEXT.md` (D9). Verify: the terms in the UI, code and README match `CONTEXT.md`, and a search for "not watched yet" finds nothing outside `openspec/`
+
+## 4. Checks in the running application
+
+- [ ] 4.1 [qa] In the test mode, on macOS: with a long file scrolled to its middle, change it, add, rename and delete files, rename a directory and edit `.gitignore` from a terminal; the panes and the tree follow, the position and the collapsed directories stay
+- [ ] 4.2 [qa] In the test mode: write many files in a loop for several seconds; the window follows during the loop, stays usable and ends in the state of the disk. Open two tabs with different projects; each follows its own
+- [ ] 4.3 [manual] In the application built with `npm run app:build`: change the open file from an editor and let an agent edit several files; the window follows without any action and keeps the scroll position. Switch the project and repeat; delete the open file and see "The file does not exist."
