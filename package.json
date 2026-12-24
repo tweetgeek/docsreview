@@ -1,7 +1,27 @@
 {
   "name": "docsreview",
   "version": "0.1.0",
-  "description": "Lokalne narzędzie do review plików Markdown pisanych dla agentów AI i przez agentów",
+  "description": "Local review tool for Markdown files written for and by AI agents",
+  "license": "MIT",
+  "author": "Sebastian Dawidziak",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tweetgeek/docsreview.git"
+  },
+  "bugs": {
+    "url": "https://github.com/tweetgeek/docsreview/issues"
+  },
+  "homepage": "https://github.com/tweetgeek/docsreview#readme",
+  "keywords": [
+    "markdown",
+    "review",
+    "ai-agents",
+    "code-review",
+    "documentation",
+    "cli",
+    "vue",
+    "local-first"
+  ],
   "type": "module",
   "bin": {
     "docsreview": "dist/server/cli.js"
@@ -18,7 +38,8 @@
     "build": "vite build && tsc -p tsconfig.server.json",
     "typecheck": "vue-tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.server.json",
     "test": "vitest run",
-    "test:e2e": "npm run build && playwright test"
+    "test:e2e": "npm run build && playwright test",
+    "demo": "npm run build && node scripts/record-demo.mjs"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.3",

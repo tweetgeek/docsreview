@@ -17,10 +17,10 @@ export interface DiskFile {
 }
 
 export function normalizeRelPath(value: unknown): string {
-  if (typeof value !== 'string' || value === '') throw new HttpError(400, 'Brak ścieżki pliku');
+  if (typeof value !== 'string' || value === '') throw new HttpError(400, 'Missing file path');
   const normalized = path.posix.normalize(value);
   const escapes = normalized === '..' || normalized.startsWith('../') || normalized.startsWith('/');
-  if (escapes || !isMarkdown(normalized)) throw new HttpError(403, 'Niedozwolona ścieżka');
+  if (escapes || !isMarkdown(normalized)) throw new HttpError(403, 'Path not allowed');
   return normalized;
 }
 
@@ -35,7 +35,7 @@ export async function readDiskFile(root: string, relPath: string): Promise<DiskF
     throw error;
   }
   if (!realFile.startsWith(realRoot + path.sep) || !isMarkdown(realFile)) {
-    throw new HttpError(403, 'Niedozwolona ścieżka');
+    throw new HttpError(403, 'Path not allowed');
   }
   let buffer: Buffer;
   try {
@@ -57,7 +57,7 @@ export async function assertReadableDir(dir: string): Promise<string> {
     if (!stats.isDirectory()) throw new Error('not a directory');
     await fs.readdir(real);
   } catch {
-    throw new HttpError(400, `Katalog nie istnieje lub nie można go odczytać: ${resolved}`);
+    throw new HttpError(400, `Directory does not exist or cannot be read: ${resolved}`);
   }
   return real;
 }

@@ -4,7 +4,7 @@ export function makeComment(overrides: Partial<Comment> = {}): Comment {
   return {
     id: 'c1',
     file: 'docs/a.md',
-    text: 'uzasadnij wybór',
+    text: 'justify the choice',
     status: 'open',
     createdAt: '2026-10-01T10:00:00.000Z',
     resolvedAt: null,
@@ -19,7 +19,7 @@ export function makeView(overrides: Partial<CommentView> = {}): CommentView {
   return {
     id: 'c1',
     file: 'docs/a.md',
-    text: 'uzasadnij wybór',
+    text: 'justify the choice',
     status: 'open',
     createdAt: '2026-10-01T10:00:00.000Z',
     resolvedAt: null,

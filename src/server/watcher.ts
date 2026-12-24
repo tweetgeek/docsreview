@@ -14,7 +14,7 @@ export interface RootWatcher {
 }
 
 function warnWatchError(error: unknown): void {
-  console.warn(`DocsReview: błąd obserwowania plików: ${error instanceof Error ? error.message : String(error)}`);
+  console.warn(`DocsReview: file watcher error: ${error instanceof Error ? error.message : String(error)}`);
 }
 
 export function watchRoot(root: string, hub: EventHub): RootWatcher {

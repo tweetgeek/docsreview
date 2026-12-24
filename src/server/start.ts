@@ -44,7 +44,7 @@ async function listen(app: Hono, port: number): Promise<Server> {
       if (errorCode(error) !== 'EADDRINUSE' || port === 0) throw error;
     }
   }
-  throw new Error(`Nie znaleziono wolnego portu w zakresie ${port}-${port + PORT_ATTEMPTS - 1}`);
+  throw new Error(`Not found wolnego portu w zakresie ${port}-${port + PORT_ATTEMPTS - 1}`);
 }
 
 export async function startServer(options: StartOptions): Promise<RunningServer> {

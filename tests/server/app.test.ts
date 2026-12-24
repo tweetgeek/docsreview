@@ -112,7 +112,7 @@ describe('API access', () => {
   it('answers 404 as JSON for an unknown API path', async () => {
     const response = await call('GET', '/api/nope');
     expect(response.status).toBe(404);
-    expect(await response.json()).toEqual({ error: 'Nie znaleziono' });
+    expect(await response.json()).toEqual({ error: 'Not found' });
   });
 });
 
@@ -123,8 +123,8 @@ describe('API routes', () => {
   });
 
   it('runs a comment through its whole life', async () => {
-    await ws.write('docs/Plan wdrożenia #2.md', 'one\ntwo\n');
-    const filePath = 'docs/Plan wdrożenia #2.md';
+    await ws.write('docs/Rollout plan café #2.md', 'one\ntwo\n');
+    const filePath = 'docs/Rollout plan café #2.md';
     const files = await json<FileEntry[]>('GET', '/api/files');
     expect(files.map((file) => file.path)).toEqual([filePath]);
 
@@ -156,7 +156,7 @@ describe('API routes', () => {
     await ws.write('a.md', 'one\n');
     const stale = await call('POST', '/api/comments', { file: 'a.md', line: 1, text: 'x', contentHash: 'old' });
     expect(stale.status).toBe(409);
-    expect(await stale.json()).toEqual({ error: 'Plik zmienił się od wyświetlenia' });
+    expect(await stale.json()).toEqual({ error: 'File changed since it was displayed' });
     expect((await call('GET', '/api/file?path=missing.md')).status).toBe(404);
     expect((await call('GET', '/api/file?path=../x.md')).status).toBe(403);
     expect((await call('GET', '/api/file')).status).toBe(400);

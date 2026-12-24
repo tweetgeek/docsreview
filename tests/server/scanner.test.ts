@@ -52,8 +52,8 @@ describe('scanFiles', () => {
   });
 
   it('handles file names with spaces, Polish letters and a hash sign', async () => {
-    await ws.write('docs/Plan wdrożenia #2.md', 'x\n');
-    expect(await paths()).toEqual(['docs/Plan wdrożenia #2.md']);
+    await ws.write('docs/Rollout plan café #2.md', 'x\n');
+    expect(await paths()).toEqual(['docs/Rollout plan café #2.md']);
   });
 
   it.skipIf(process.getuid?.() === 0)('skips a directory it cannot read instead of failing', async () => {
