@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createHttpTransport } from '../../src/web/transport/http.js';
+import { createHttpTransport, tokenFromAddress } from '../../src/web/transport/http.js';
 import { ApiError, type Transport } from '../../src/web/transport/index.js';
 import { createTauriTransport } from '../../src/web/transport/tauri.js';
 
@@ -95,6 +95,7 @@ describe('http transport', () => {
       expect(url.pathname, method).toBe(pathname);
       expect(Object.fromEntries(url.searchParams), method).toEqual(query);
       expect(new Headers(init?.headers).get('authorization'), method).toBe('Bearer secret-token');
+      expect(new Headers(init?.headers).get('content-type'), method).toBe(body === undefined ? null : 'application/json');
       expect(init?.body === undefined ? undefined : JSON.parse(String(init.body)), method).toEqual(body);
     }
   });
@@ -136,5 +137,93 @@ describe('errors and cancelling', () => {
     await expect(createHttpTransport('t').addProject()).resolves.toBeNull();
     expect(prompt).toHaveBeenCalledTimes(1);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('failures without an error of the backend', () => {
+  const failure = (call: Promise<unknown>): Promise<unknown> =>
+    call.then(
+      () => null,
+      (reason: unknown) => reason,
+    );
+
+  it('reports what Tauri itself refused as an internal error with its text', async () => {
+    for (const rejection of [
+      'command not allowed',
+      null,
+      { kind: 'forbidden' },
+      { message: 'half an error' },
+    ]) {
+      invoke.mockRejectedValueOnce(rejection);
+
+      const error = await failure(createTauriTransport().listProjects());
+
+      expect(error).toBeInstanceOf(ApiError);
+      expect(error).toMatchObject({ kind: 'internal', message: String(rejection) });
+    }
+  });
+
+  it('says that the server cannot be reached when there is no answer or no JSON', async () => {
+    for (const broken of [
+      async () => {
+        throw new TypeError('fetch failed');
+      },
+      async () => new Response('<html>', { status: 200 }),
+    ]) {
+      fetchMock.mockImplementation(broken);
+
+      const error = await failure(createHttpTransport('t').listProjects());
+
+      expect(error).toBeInstanceOf(ApiError);
+      expect(error).toMatchObject({ kind: 'internal', message: 'Cannot reach the server.' });
+    }
+  });
+
+  it('takes a refused token as forbidden and names the status when there is no message', async () => {
+    answer(401, { error: 'Unauthorized' });
+    expect(await failure(createHttpTransport('t').listProjects())).toMatchObject({
+      kind: 'forbidden',
+      message: 'Unauthorized',
+    });
+
+    answer(503, {});
+    expect(await failure(createHttpTransport('t').listProjects())).toMatchObject({
+      kind: 'internal',
+      message: 'HTTP 503',
+    });
+  });
+});
+
+describe('the token of the test mode', () => {
+  const saved = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => saved.get(key) ?? null,
+    setItem: (key: string, value: string) => void saved.set(key, value),
+  };
+
+  function at(search: string, sessionStorage: typeof storage = storage): string {
+    vi.stubGlobal('location', { search });
+    vi.stubGlobal('sessionStorage', sessionStorage);
+    return tokenFromAddress();
+  }
+
+  beforeEach(() => saved.clear());
+
+  it('comes from the address and is kept for a reload without it', () => {
+    expect(at('')).toBe('');
+    expect(at('?token=abc')).toBe('abc');
+    expect(at('')).toBe('abc');
+    expect(at('?token=next')).toBe('next');
+    expect(at('')).toBe('next');
+  });
+
+  it('is taken from the address alone where storage is not available', () => {
+    const refuse = (): never => {
+      throw new Error('no storage');
+    };
+    const broken = { getItem: refuse, setItem: refuse };
+
+    expect(at('?token=abc', broken)).toBe('abc');
+    expect(at('', broken)).toBe('');
   });
 });

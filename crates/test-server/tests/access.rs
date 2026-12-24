@@ -1,10 +1,13 @@
 mod common;
 
 use std::{
+    future::Future,
     io::Read,
     net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket},
+    pin::pin,
     process::{Command, Stdio},
     sync::mpsc,
+    task::{Context, Waker},
     thread,
     time::Duration,
 };
@@ -222,6 +225,28 @@ fn every_operation_checks_the_token_and_the_host() {
             assert_eq!(server.get("/api/projects").json(), before, "{at}");
         }
     }
+}
+
+#[test]
+fn waiting_for_the_server_lasts_as_long_as_it_serves() {
+    let (data, web) = (TempDir::new(), TempDir::new());
+    let runtime = runtime();
+    let server = runtime
+        .block_on(start(Config {
+            data_dir: data.path().to_path_buf(),
+            web_dir: web.path().to_path_buf(),
+            token: TOKEN.to_string(),
+            port: 0,
+        }))
+        .unwrap();
+    let mut waiting = pin!(server.wait());
+
+    // One look at the future is enough and needs no clock.
+    let state = waiting
+        .as_mut()
+        .poll(&mut Context::from_waker(Waker::noop()));
+
+    assert!(state.is_pending());
 }
 
 /// Runs the server binary with the given token and returns whether it failed and what it said.

@@ -276,6 +276,41 @@ fn a_gitignore_without_read_permission_is_passed_over() {
 }
 
 #[test]
+fn braces_are_ordinary_characters_also_when_escaped() {
+    let fixture = Fixture::new()
+        .gitignore("", "\\{one}.md\ntwo{a,b}.md\nodd{c}.md\n\\#hash.md\n")
+        .files(&[
+            "{one}.md",
+            "two{a,b}.md",
+            "twoa.md",
+            "odd{c}.md",
+            "oddc.md",
+            "#hash.md",
+        ]);
+
+    assert_eq!(
+        fixture.visible(""),
+        [entry("oddc.md", false), entry("twoa.md", false)]
+    );
+}
+
+// A backslash cannot be part of a file name on Windows.
+#[cfg(unix)]
+#[test]
+fn a_brace_after_an_escaped_backslash_is_still_ordinary() {
+    let fixture = Fixture::new().gitignore("", "a\\\\{b,c}.md\n").files(&[
+        "a\\{b,c}.md",
+        "a\\b.md",
+        "kept.md",
+    ]);
+
+    assert_eq!(
+        fixture.visible(""),
+        [entry("a\\b.md", false), entry("kept.md", false)]
+    );
+}
+
+#[test]
 fn show_ignored_lists_and_flags_ignored_files() {
     let fixture = Fixture::new()
         .gitignore("", "vendor/\n*.local.md\n")

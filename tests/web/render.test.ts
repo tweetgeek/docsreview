@@ -156,10 +156,8 @@ describe('renderMarkdown', () => {
     );
     expect(classes).toHaveLength(8);
     for (const row of [classes.slice(0, 4), classes.slice(4)]) {
-      expect(row[0]).toContain('left');
-      expect(row[1]).toContain('center');
-      expect(row[2]).toContain('right');
-      expect(row[3]).not.toMatch(/left|center|right/);
+      // The classes that the stylesheet knows.
+      expect(row).toEqual(['align-left', 'align-center', 'align-right', '']);
     }
   });
 

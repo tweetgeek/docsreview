@@ -16,7 +16,12 @@ interface StateModule {
     loading: boolean;
     /** The dismissible error banner. */
     error: string | null;
+    warning: string | null;
+    fontScale: number;
   };
+  activeProject: { value: Project | undefined };
+  dismissWarning(): void;
+  setFontScale(scale: number): void;
   init(): Promise<void>;
   openProject(id: number): unknown;
   addProject(): unknown;
@@ -78,6 +83,19 @@ function expectShowsB(store: StateModule['store']): void {
   expect(store.treeError).toBeNull();
 }
 
+/** What the fake browser keeps: its address, listeners, storage and document styles. */
+let address: { hash: string; search: string };
+let listeners: Map<string, () => void>;
+let saved: Map<string, string>;
+let styles: Map<string, string>;
+
+/** The reviewer changes the address, for example with the back button. */
+async function followTo(hash: string): Promise<void> {
+  address.hash = hash;
+  listeners.get('hashchange')!();
+  await settle();
+}
+
 /** Lets every answer that is already available be processed. */
 async function settle(): Promise<void> {
   for (let turn = 0; turn < 3; turn++) await new Promise((done) => setImmediate(done));
@@ -85,11 +103,16 @@ async function settle(): Promise<void> {
 
 async function load(hash = ''): Promise<StateModule> {
   const location = { hash, search: '' };
-  const storage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+  address = location;
+  const storage = {
+    getItem: (key: string) => saved.get(key) ?? null,
+    setItem: (key: string, value: string) => void saved.set(key, value),
+    removeItem: (key: string) => void saved.delete(key),
+  };
   vi.stubGlobal('location', location);
-  vi.stubGlobal('window', { location, addEventListener: () => {}, setTimeout, clearTimeout });
+  vi.stubGlobal('window', { location, addEventListener: (type: string, listener: () => void) => void listeners.set(type, listener), setTimeout, clearTimeout });
   // Vue creates an element when it is imported and finds a document.
-  vi.stubGlobal('document', { documentElement: { style: { setProperty: () => {} } }, createElement: () => ({}) });
+  vi.stubGlobal('document', { documentElement: { style: { setProperty: (name: string, value: string) => void styles.set(name, value) } }, createElement: () => ({}) });
   vi.stubGlobal('history', {
     replaceState: (_state: unknown, _title: string, url: string) => (location.hash = url.slice(url.indexOf('#'))),
   });
@@ -101,6 +124,9 @@ async function load(hash = ''): Promise<StateModule> {
 beforeEach(() => {
   vi.resetModules();
   vi.resetAllMocks();
+  listeners = new Map();
+  saved = new Map();
+  styles = new Map();
   known = [...projects];
   lastOpenedId = 1;
   disk = new Map([
@@ -143,6 +169,8 @@ describe('projects in the UI', () => {
 
     expect(store.projects).toEqual([]);
     expect(store.activeId).toBeNull();
+    expect(store.files).toEqual([]);
+    expect(store.loading).toBe(false);
     expect(fake.api.listFiles).not.toHaveBeenCalled();
   });
 
@@ -424,5 +452,351 @@ describe('projects in the UI', () => {
 
     expect(store.files).toEqual(entries(1));
     expect(store.fileView).toEqual(file(1, 'a.md'));
+  });
+});
+
+/** The UI after its start, showing the first file of project a. */
+async function started(hash = ''): Promise<StateModule> {
+  const state = await load(hash);
+  await state.init();
+  await settle();
+  return state;
+}
+
+/** The error class of the module instance that the state gets from its api. */
+async function apiError(): Promise<typeof import('../../src/web/transport/index.js').ApiError> {
+  return ((await import('../../src/web/api.js')) as unknown as typeof import('../../src/web/transport/index.js')).ApiError;
+}
+
+describe('the open file', () => {
+  it('shows why a file cannot be read, with its own message for a missing one', async () => {
+    const ApiError = await apiError();
+    const { store, openFile } = await started();
+
+    for (const [reason, shown] of [
+      [new ApiError('not-found', 'no such file'), 'The file does not exist.'],
+      [new ApiError('forbidden', 'Path not allowed'), 'Path not allowed'],
+      [new Error('it broke'), 'it broke'],
+      ['plain text', 'plain text'],
+    ] as const) {
+      fake.api.readFile.mockRejectedValueOnce(reason);
+      await openFile('other.md');
+      await settle();
+
+      expect(store.fileError).toBe(shown);
+      expect(store.fileView).toBeNull();
+    }
+
+    await openFile('a.md');
+    await settle();
+    expect(store.fileError).toBeNull();
+    expect(store.fileView).toEqual(file(1, 'a.md'));
+  });
+
+  it('keeps the content on screen while the same file is read again, not for another one', async () => {
+    const { store, openFile } = await started();
+    fake.api.readFile.mockImplementation(() => deferred<OpenFile>().promise);
+
+    void openFile('a.md');
+    await settle();
+    expect(store.fileView).toEqual(file(1, 'a.md'));
+
+    void openFile('other.md');
+    await settle();
+    expect(store.fileView).toBeNull();
+  });
+
+  it('drops a failure to read the file that was open before', async () => {
+    const { store, openFile } = await started();
+    const slow = deferred<OpenFile>();
+    fake.api.readFile.mockImplementationOnce(() => slow.promise);
+
+    const first = openFile('other.md');
+    await openFile('a.md');
+    slow.reject(new Error('too late'));
+    await first;
+    await settle();
+
+    expect(store.fileError).toBeNull();
+    expect(store.fileView).toEqual(file(1, 'a.md'));
+  });
+
+  it('reads nothing without a project or without a file', async () => {
+    const before = await load();
+    await before.openFile('a.md');
+    expect(fake.api.readFile).not.toHaveBeenCalled();
+
+    const { store, openFile } = await started();
+    fake.api.readFile.mockClear();
+    await (openFile as (path: string | null) => unknown)(null);
+
+    expect(store.fileView).toBeNull();
+    expect(fake.api.readFile).not.toHaveBeenCalled();
+  });
+
+  it('reads nothing in a project whose files cannot be listed', async () => {
+    fake.api.listFiles.mockRejectedValue(new Error('gone'));
+
+    const { store } = await started('#project=2&file=z.md');
+
+    expect(store.treeError).toBe('gone');
+    expect(store.fileView).toBeNull();
+    expect(fake.api.readFile).not.toHaveBeenCalled();
+  });
+
+  it('shows a project without files as it is, without an error', async () => {
+    disk.set(1, []);
+
+    const { store } = await started();
+
+    expect(store.files).toEqual([]);
+    expect(store.fileView).toBeNull();
+    expect(store.treeError).toBeNull();
+    expect(store.error).toBeNull();
+  });
+});
+
+describe('answers about the previous project that arrive before the next one has opened', () => {
+  it('drops its list and its file', async () => {
+    for (const late of ['list', 'file'] as const) {
+      vi.resetModules();
+      const list = deferred<FileEntry[]>();
+      const read = deferred<OpenFile>();
+      if (late === 'list') fake.api.listFiles.mockImplementationOnce(() => list.promise);
+      else fake.api.readFile.mockImplementationOnce(() => read.promise);
+      // The start waits for the late answer, so it is not awaited here.
+      const { store, init, openProject } = await load();
+      void init();
+      await settle();
+      fake.api.openProject.mockImplementationOnce(() => deferred<ProjectState>().promise);
+
+      void openProject(2);
+      list.resolve(entries(1));
+      read.resolve(file(1, 'a.md'));
+      await settle();
+
+      expect(store.activeId, late).toBe(2);
+      expect(store.files, late).toEqual([]);
+      expect(store.fileView, late).toBeNull();
+    }
+  });
+});
+
+describe('errors and warnings', () => {
+  it('says that the list of projects cannot be read', async () => {
+    fake.api.listProjects.mockRejectedValue(new Error('no list'));
+
+    const { store } = await started();
+
+    expect(store.error).toBe('no list');
+    expect(store.projects).toEqual([]);
+  });
+
+  it('shows the files of a project even when opening it cannot be remembered, and forgets the error on the next one', async () => {
+    const { store, openProject } = await started();
+    fake.api.openProject.mockRejectedValueOnce(new Error('not saved'));
+
+    await openProject(2);
+    await settle();
+
+    expect(store.error).toBe('not saved');
+    expect(store.files).toEqual(entries(2));
+
+    await openProject(1);
+    await settle();
+    expect(store.error).toBeNull();
+  });
+
+  it('drops a failure to open the previous project', async () => {
+    const { store, openProject } = await started();
+    const slow = deferred<ProjectState>();
+    fake.api.openProject.mockImplementationOnce(() => slow.promise);
+
+    const first = openProject(1);
+    await openProject(2);
+    await settle();
+    slow.reject(new Error('too late'));
+    await first;
+    await settle();
+
+    expect(store.error).toBeNull();
+    expect(store.activeId).toBe(2);
+  });
+
+  it('shows the warning about a list that was set aside, when no project is left', async () => {
+    fake.api.listProjects.mockResolvedValue({ projects: [], lastOpenedId: null, warning: 'list set aside' });
+
+    const { store } = await started();
+
+    expect(store.warning).toBe('list set aside');
+  });
+
+  it('keeps a dismissed warning away, but shows a different one', async () => {
+    fake.api.listProjects.mockImplementation(async () => ({ ...projectState(), warning: 'list set aside' }));
+    const { store, openProject, dismissWarning } = await started();
+    fake.api.openProject.mockImplementation(async () => ({ ...projectState(), warning: 'list set aside' }));
+    await openProject(1);
+    expect(store.warning).toBe('list set aside');
+
+    dismissWarning();
+    expect(store.warning).toBeNull();
+    await openProject(2);
+    expect(store.warning).toBeNull();
+
+    fake.api.openProject.mockImplementation(async () => ({ ...projectState(), warning: 'set aside again' }));
+    await openProject(1);
+    expect(store.warning).toBe('set aside again');
+  });
+
+  it('changes nothing when adding answers without an active project', async () => {
+    const { store, addProject } = await started();
+    fake.api.addProject.mockResolvedValue({ projects: [], lastOpenedId: null, warning: null });
+
+    await addProject();
+    await settle();
+
+    expect(store.projects).toEqual(projects);
+    expect(store.activeId).toBe(1);
+    expect(store.files).toEqual(entries(1));
+  });
+});
+
+describe('"Show ignored"', () => {
+  const shown = (): ProjectState => ({ ...projectState(), projects: [{ ...projects[0]!, showIgnored: true }] });
+
+  it('stores the setting of the active project and reads its files again, keeping the open file', async () => {
+    const state = await started();
+    const { store, openFile, setShowIgnored, activeProject } = state;
+    await openFile('other.md');
+    disk.set(1, ['a.md', 'ignored.md', 'other.md']);
+    fake.api.setShowIgnored.mockImplementation(async () => shown());
+
+    await setShowIgnored(true);
+    await settle();
+
+    expect(fake.api.setShowIgnored).toHaveBeenCalledWith(1, true);
+    expect(activeProject.value?.showIgnored).toBe(true);
+    expect(store.files).toEqual(entries(1));
+    expect(store.fileView).toEqual(file(1, 'other.md'));
+  });
+
+  it('shows why the setting could not be changed and keeps the list', async () => {
+    const { store, setShowIgnored } = await started();
+    fake.api.setShowIgnored.mockRejectedValue(new Error('read-only'));
+    fake.api.listFiles.mockClear();
+
+    await setShowIgnored(true);
+
+    expect(store.error).toBe('read-only');
+    expect(fake.api.listFiles).not.toHaveBeenCalled();
+  });
+
+  it('does nothing without a project', async () => {
+    const { setShowIgnored } = await load();
+
+    await setShowIgnored(true);
+
+    expect(fake.api.setShowIgnored).not.toHaveBeenCalled();
+    expect(fake.api.listFiles).not.toHaveBeenCalled();
+  });
+
+  it('drops a late answer or failure after switching the project', async () => {
+    for (const outcome of ['answer', 'failure'] as const) {
+      vi.resetModules();
+      const { store, openProject, setShowIgnored } = await started();
+      const slow = deferred<ProjectState>();
+      fake.api.setShowIgnored.mockImplementationOnce(() => slow.promise);
+
+      const changing = setShowIgnored(true);
+      await openProject(2);
+      await settle();
+      fake.api.listFiles.mockClear();
+      if (outcome === 'answer') slow.resolve(shown());
+      else slow.reject(new Error('too late'));
+      await changing;
+      await settle();
+
+      expect(store.projects, outcome).toEqual(projects);
+      expect(store.error, outcome).toBeNull();
+      expect(fake.api.listFiles, outcome).not.toHaveBeenCalled();
+    }
+  });
+});
+
+describe('the address', () => {
+  it('names the active project and its open file', async () => {
+    const { openProject, openFile } = await started();
+    expect(address.hash).toBe('#project=1&file=a.md');
+
+    await openFile('other.md');
+    expect(address.hash).toBe('#project=1&file=other.md');
+    await openProject(2);
+    await settle();
+    expect(address.hash).toBe('#project=2&file=a.md');
+  });
+
+  it('names the new project at once, before it has opened', async () => {
+    const { openProject } = await started();
+    fake.api.openProject.mockImplementationOnce(() => deferred<ProjectState>().promise);
+
+    void openProject(2);
+
+    expect(address.hash).toBe('#project=2');
+  });
+
+  it('is followed when the reviewer changes it', async () => {
+    const { store, activeProject } = await started();
+
+    await followTo('#project=2&file=z.md');
+    expect(store.activeId).toBe(2);
+    expect(activeProject.value).toEqual(projects[1]);
+    expect(store.fileView).toEqual(file(2, 'z.md'));
+
+    await followTo('#project=2&file=a.md');
+    expect(store.fileView).toEqual(file(2, 'a.md'));
+
+    fake.api.openProject.mockClear();
+    fake.api.readFile.mockClear();
+    await followTo('#project=2&file=a.md');
+    await followTo('#project=99&file=z.md');
+    expect(store.activeId).toBe(2);
+    expect(store.fileView).toEqual(file(2, 'a.md'));
+    expect(fake.api.openProject).not.toHaveBeenCalled();
+    expect(fake.api.readFile).not.toHaveBeenCalled();
+  });
+});
+
+describe('font size', () => {
+  it('scales the document and is restored at the next start', async () => {
+    const first = await started();
+
+    first.setFontScale(1.25);
+
+    expect(first.store.fontScale).toBe(1.25);
+    expect(styles.get('--font-scale')).toBe('1.25');
+
+    vi.resetModules();
+    styles.clear();
+    const next = await started();
+    expect(next.store.fontScale).toBe(1.25);
+    expect(styles.get('--font-scale')).toBe('1.25');
+  });
+
+  it('still works where storage is not available', async () => {
+    const { store, init, setFontScale } = await load();
+    const refuse = (): never => {
+      throw new Error('no storage');
+    };
+    vi.stubGlobal('localStorage', { getItem: refuse, setItem: refuse });
+
+    await init();
+    await settle();
+    expect(store.fontScale).toBe(1);
+    expect(store.error).toBeNull();
+    expect(store.activeId).toBe(1);
+
+    setFontScale(1.5);
+    expect(store.fontScale).toBe(1.5);
+    expect(styles.get('--font-scale')).toBe('1.5');
   });
 });

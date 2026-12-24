@@ -138,6 +138,24 @@ fn assert_set_aside(content: &str) {
     assert!(warning.contains(broken[0].as_str()), "{warning}");
 }
 
+#[cfg(unix)]
+#[test]
+fn a_corrupt_list_that_cannot_be_set_aside_is_reported_and_left_in_place() {
+    let data = TempDir::new();
+    data.write("projects.json", "{ not json");
+    let _mode = common::Mode::set(data.path(), 0o555);
+    if fs::write(data.join("probe"), "").is_ok() {
+        return; // the administrator ignores permissions
+    }
+
+    let error = App::new(data.path())
+        .list_projects()
+        .expect_err("an empty list would lose the corrupt one on the next save");
+
+    assert_eq!(error.kind, ErrorKind::Internal);
+    assert_eq!(stored(&data), ["projects.json"]);
+}
+
 #[test]
 fn corrupt_list_is_set_aside_with_a_warning() {
     assert_set_aside("{ not json");

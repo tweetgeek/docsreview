@@ -71,5 +71,6 @@ describe('route', () => {
 
   it('leaves out of the address what is not chosen', () => {
     expect(formatRoute({ project: 2, file: null })).toBe('#project=2');
+    expect(formatRoute({ project: null, file: 'a.md' })).toBe('#file=a.md');
   });
 });
