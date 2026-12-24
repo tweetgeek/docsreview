@@ -127,6 +127,30 @@ fn refuses_a_wrong_token_of_the_right_length() {
     assert!(!response.text().contains("handbook"));
 }
 
+/// Right length and right characters: a comparison that lets two equal
+/// differences cancel each other would accept it.
+#[test]
+fn refuses_a_token_with_two_characters_swapped() {
+    let server = Running::start();
+    server.add_project("handbook");
+    let host = server.host();
+    let mut characters: Vec<char> = TOKEN.chars().collect();
+    characters.swap(0, 1);
+    let swapped: String = characters.into_iter().collect();
+    assert_ne!(swapped, TOKEN);
+    let authorization = format!("Bearer {swapped}");
+
+    let response = server.raw(
+        "GET",
+        "/api/projects",
+        &[("Host", &host), ("Authorization", &authorization)],
+        None,
+    );
+
+    assert_eq!(response.status, 401);
+    assert!(!response.text().contains("handbook"));
+}
+
 #[test]
 fn refuses_a_token_in_the_address() {
     let server = Running::start();
