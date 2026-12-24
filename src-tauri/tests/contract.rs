@@ -2,6 +2,8 @@
 
 #[path = "../../crates/core/tests/common/mod.rs"]
 mod common;
+#[path = "../../crates/core/tests/common/shape.rs"]
+mod shape;
 
 use std::path::PathBuf;
 
@@ -9,6 +11,7 @@ use common::TempDir;
 use docsreview_core::App;
 use docsreview_lib::{configure, DirectoryPicker};
 use serde_json::{json, Value};
+use shape::assert_shape;
 use tauri::{
     ipc::{CallbackFn, InvokeBody},
     test::{get_ipc_response, mock_builder, MockRuntime, INVOKE_KEY},
@@ -69,40 +72,6 @@ fn contract() -> Vec<Value> {
     let contract: Value =
         serde_json::from_str(include_str!("../../tests/fixtures/ipc-contract.json")).unwrap();
     contract["commands"].as_array().unwrap().clone()
-}
-
-/// The same keys and the same kinds of values; null in the sample accepts anything.
-fn assert_shape(actual: &Value, sample: &Value, at: &str) {
-    match sample {
-        Value::Null => {}
-        Value::Object(fields) => {
-            let actual = actual
-                .as_object()
-                .unwrap_or_else(|| panic!("{at}: {actual}"));
-            let mut keys: Vec<&String> = actual.keys().collect();
-            let mut expected: Vec<&String> = fields.keys().collect();
-            keys.sort();
-            expected.sort();
-            assert_eq!(keys, expected, "{at}");
-            for (key, value) in fields {
-                assert_shape(&actual[key], value, &format!("{at}.{key}"));
-            }
-        }
-        Value::Array(items) => {
-            let actual = actual
-                .as_array()
-                .unwrap_or_else(|| panic!("{at}: {actual}"));
-            assert!(!actual.is_empty(), "{at} is empty");
-            for item in actual {
-                assert_shape(item, &items[0], &format!("{at}[]"));
-            }
-        }
-        _ => assert_eq!(
-            std::mem::discriminant(actual),
-            std::mem::discriminant(sample),
-            "{at}: {actual}"
-        ),
-    }
 }
 
 #[test]

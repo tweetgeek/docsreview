@@ -1,7 +1,10 @@
 mod common;
+#[path = "../../core/tests/common/shape.rs"]
+mod shape;
 
 use common::Running;
 use serde_json::{json, Value};
+use shape::assert_shape;
 
 fn message(response: &common::Response) -> String {
     response.json()["error"]
@@ -112,40 +115,6 @@ fn unexpected_errors_are_500_without_details() {
     assert!(!said.is_empty());
     assert!(!said.contains('/'), "{said}");
     assert!(!said.contains("projects.json"), "{said}");
-}
-
-/// The same keys and the same kinds of values; null in the sample accepts anything.
-fn assert_shape(actual: &Value, sample: &Value, at: &str) {
-    match sample {
-        Value::Null => {}
-        Value::Object(fields) => {
-            let actual = actual
-                .as_object()
-                .unwrap_or_else(|| panic!("{at}: {actual}"));
-            let mut keys: Vec<&String> = actual.keys().collect();
-            let mut expected: Vec<&String> = fields.keys().collect();
-            keys.sort();
-            expected.sort();
-            assert_eq!(keys, expected, "{at}");
-            for (key, value) in fields {
-                assert_shape(&actual[key], value, &format!("{at}.{key}"));
-            }
-        }
-        Value::Array(items) => {
-            let actual = actual
-                .as_array()
-                .unwrap_or_else(|| panic!("{at}: {actual}"));
-            assert!(!actual.is_empty(), "{at} is empty");
-            for item in actual {
-                assert_shape(item, &items[0], &format!("{at}[]"));
-            }
-        }
-        _ => assert_eq!(
-            std::mem::discriminant(actual),
-            std::mem::discriminant(sample),
-            "{at}: {actual}"
-        ),
-    }
 }
 
 #[test]

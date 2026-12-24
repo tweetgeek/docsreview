@@ -25,6 +25,11 @@ if (args[0] === 'metadata') {
 const mutant = (line) => ({ name: '${RUST}:' + line + ':5: replace f with ()', package: 'docsreview-core',
   file: '${RUST}', span: { start: { line, column: 5 }, end: { line, column: 9 } } });
 const planned = plan.mutants;
+// Kept now, because the script may remove its diff file afterwards.
+const diffAt = args.indexOf('--in-diff');
+const diffArg = args.find((a) => a.startsWith('--in-diff='));
+const diffFile = diffArg ? diffArg.slice(10) : diffAt === -1 ? null : args[diffAt + 1];
+if (diffFile) fs.writeFileSync(path.join(work, 'in.diff'), fs.readFileSync(diffFile));
 if (args.includes('--list')) {
   const list = planned.map((summary, index) => mutant(10 + index));
   console.log(args.includes('--json') ? JSON.stringify(list) : list.map((m) => m.name).join('\\n'));
@@ -83,7 +88,10 @@ function git(...args: string[]): void {
   });
 }
 
-/** A repository whose branch changed one Rust and one TypeScript file, with the script in it. */
+/**
+ * A repository whose branch changed one Rust and one TypeScript file, with the script in it.
+ * Since the branch started, origin/main changed the Rust file too.
+ */
 beforeEach(() => {
   base = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'docsreview-mutate-')));
   repo = path.join(base, 'repo');
@@ -104,6 +112,11 @@ beforeEach(() => {
   write(`repo/${RUST}`, 'pub fn f() { g(); }\n');
   write(`repo/${TYPESCRIPT}`, 'export const a = 2;\n');
   git('commit', '-am', 'change');
+  git('checkout', 'main');
+  write(`repo/${RUST}`, 'pub fn f() { only_on_main(); }\n');
+  git('commit', '-am', 'later on main');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  git('checkout', 'change');
   mkdirSync(path.join(repo, 'scripts'));
   copyFileSync(SCRIPT, path.join(repo, 'scripts/mutate.mjs'));
 });
@@ -188,6 +201,16 @@ describe('scripts/mutate.mjs', () => {
     const broken = mutate(['--min', '80', RUST], { baseline: 'Failure' });
     expect(broken.code, broken.output).not.toBe(0);
     expect(runs()).toHaveLength(1);
+  });
+
+  it('mutates what changed since the merge base with origin/main', () => {
+    const result = mutate(['--min', '80', RUST]);
+
+    expect(result.code, result.output).toBe(0);
+    const diff = readFileSync(path.join(base, 'in.diff'), 'utf8').split('\n');
+    expect(diff).toContain('-pub fn f() {}');
+    expect(diff).toContain('+pub fn f() { g(); }');
+    expect(diff.join('\n')).not.toContain('only_on_main');
   });
 
   it('splits files by language', () => {

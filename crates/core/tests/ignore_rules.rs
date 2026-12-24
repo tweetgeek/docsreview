@@ -137,6 +137,36 @@ fn rules_above_the_project_inside_a_repository() {
 }
 
 #[test]
+fn the_repository_root_is_the_nearest_git_directory() {
+    let fixture = Fixture::new()
+        .gitignore("", "inner/\nouter.md\n")
+        .gitignore("inner/", "own.md\n")
+        .files(&[
+            "inner/a.md",
+            "inner/own.md",
+            "inner/docs/b.md",
+            "inner/docs/outer.md",
+            "inner/docs/own.md",
+        ]);
+    fixture.work.mkdir(".git");
+    fixture.work.mkdir("inner/.git");
+
+    // A repository of its own: the rules of the repository around it do not apply.
+    assert_eq!(
+        fixture.visible("inner"),
+        [
+            entry("a.md", false),
+            entry("docs/b.md", false),
+            entry("docs/outer.md", false)
+        ]
+    );
+    assert_eq!(
+        fixture.visible("inner/docs"),
+        [entry("b.md", false), entry("outer.md", false)]
+    );
+}
+
+#[test]
 fn git_file_marks_the_repository_root() {
     let fixture = Fixture::new()
         .gitignore("", "generated/\n")

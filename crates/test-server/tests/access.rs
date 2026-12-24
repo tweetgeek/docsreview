@@ -2,7 +2,7 @@ mod common;
 
 use std::{
     io::Read,
-    net::{IpAddr, Ipv4Addr, TcpListener, TcpStream},
+    net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket},
     process::{Command, Stdio},
     sync::mpsc,
     thread,
@@ -11,6 +11,7 @@ use std::{
 
 use common::{runtime, Running, TempDir, TOKEN};
 use docsreview_test_server::{start, Config};
+use serde_json::json;
 
 fn with_host(server: &Running, host: Option<&str>) -> common::Response {
     let bearer = format!("Bearer {TOKEN}");
@@ -63,6 +64,20 @@ fn listens_only_on_loopback() {
 
     assert_eq!(server.addr().ip(), IpAddr::V4(Ipv4Addr::LOCALHOST));
     assert!(TcpStream::connect(server.addr()).is_ok());
+    if let Some(ip) = outward_address() {
+        let other = SocketAddr::new(ip, server.port());
+        let connected = TcpStream::connect_timeout(&other, Duration::from_secs(2));
+        assert!(connected.is_err(), "{other} accepts connections");
+    }
+}
+
+/// The address of this machine towards other hosts, if it has a network. Choosing
+/// a route for a datagram socket sends nothing.
+fn outward_address() -> Option<IpAddr> {
+    let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("192.0.2.1:9").ok()?;
+    let ip = socket.local_addr().ok()?.ip();
+    (!ip.is_loopback() && !ip.is_unspecified()).then_some(ip)
 }
 
 #[test]
@@ -111,6 +126,59 @@ fn unknown_api_address_without_a_token_is_401() {
 
     for target in ["/api/nope", "/api/", "/api/projects/1/nope"] {
         assert_eq!(server.browse(target).status, 401, "{target}");
+    }
+}
+
+#[test]
+fn every_operation_checks_the_token_and_the_host() {
+    let server = Running::start();
+    server
+        .work
+        .write("handbook/confidential.md", "classified\n");
+    let first = server.add_project("handbook");
+    // The second one is active, so that opening the first would change the list.
+    server.add_project("notes");
+    let before = server.get("/api/projects").json();
+    let added = json!({"path": server.work.mkdir("intruder")}).to_string();
+    let project = format!("/api/projects/{first}");
+    let operations = [
+        ("GET", "/api/projects".to_string(), None),
+        ("POST", "/api/projects".to_string(), Some(added.as_str())),
+        ("POST", format!("{project}/open"), None),
+        ("PATCH", project.clone(), Some(r#"{"showIgnored": true}"#)),
+        ("GET", format!("{project}/files"), None),
+        ("GET", format!("{project}/file?path=confidential.md"), None),
+    ];
+    let host = server.host();
+    let foreign = format!("evil.example:{}", server.port());
+    let right = format!("Bearer {TOKEN}");
+
+    for (method, target, body) in &operations {
+        let joint = if target.contains('?') { '&' } else { '?' };
+        let in_query = format!("{target}{joint}token={TOKEN}");
+        for (case, host, authorization, target, status) in [
+            ("no token", &host, None, target, 401),
+            ("wrong token", &host, Some("Bearer wrong"), target, 401),
+            ("token in the address", &host, None, &in_query, 401),
+            ("foreign host", &foreign, Some(right.as_str()), target, 403),
+        ] {
+            let mut headers = vec![
+                ("Host", host.as_str()),
+                ("Content-Type", "application/json"),
+            ];
+            if let Some(value) = authorization {
+                headers.push(("Authorization", value));
+            }
+
+            let response = server.raw(method, target, &headers, *body);
+
+            let at = format!("{method} {target}: {case}");
+            assert_eq!(response.status, status, "{at}");
+            for secret in ["handbook", "notes", "confidential", "classified"] {
+                assert!(!response.text().contains(secret), "{at}: {secret}");
+            }
+            assert_eq!(server.get("/api/projects").json(), before, "{at}");
+        }
     }
 }
 

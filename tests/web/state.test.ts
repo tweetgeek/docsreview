@@ -57,10 +57,22 @@ function file(id: number, path: string): OpenFile {
   return { path, content: `${id}:${path}`, tooLarge: false };
 }
 
-function deferred<T>(): { promise: Promise<T>; resolve(value: T): void } {
+function deferred<T>(): { promise: Promise<T>; resolve(value: T): void; reject(reason: unknown): void } {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => (resolve = done));
-  return { promise, resolve };
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
+/** Project b with its own tree and file, although both projects have an `a.md`. */
+function expectShowsB(store: StateModule['store']): void {
+  expect(store.activeId).toBe(2);
+  expect(store.files).toEqual(entries(2));
+  expect(store.fileView).toEqual(file(2, 'a.md'));
+  expect(store.treeError).toBeNull();
 }
 
 /** Lets every answer that is already available be processed. */
@@ -90,7 +102,7 @@ beforeEach(() => {
   lastOpenedId = 1;
   disk = new Map([
     [1, ['a.md', 'other.md']],
-    [2, ['b.md']],
+    [2, ['a.md', 'z.md']],
   ]);
   fake.api.listProjects.mockImplementation(async () => projectState());
   fake.api.openProject.mockImplementation(async (id: number) => {
@@ -144,9 +156,62 @@ describe('projects in the UI', () => {
     await started;
     await settle();
 
-    expect(store.activeId).toBe(2);
-    expect(store.files).toEqual(entries(2));
-    expect(store.fileView).toEqual(file(2, 'b.md'));
+    expectShowsB(store);
+    expect(fake.api.readFile).not.toHaveBeenCalledWith(1, expect.anything());
+  });
+
+  it('drops the content of a file of the previous project', async () => {
+    const slow = deferred<OpenFile>();
+    fake.api.readFile.mockImplementationOnce(() => slow.promise);
+    const { store, init, openProject } = await load();
+    const started = init();
+    await settle();
+
+    await openProject(2);
+    await settle();
+    slow.resolve(file(1, 'a.md'));
+    await started;
+    await settle();
+
+    expectShowsB(store);
+  });
+
+  it('drops a late answer to opening the previous project', async () => {
+    const { store, init, openProject } = await load();
+    await init();
+    await settle();
+    await openProject(2);
+    await settle();
+    const slow = deferred<ProjectState>();
+    fake.api.openProject.mockImplementationOnce(() => slow.promise);
+
+    const first = openProject(1);
+    await settle();
+    await openProject(2);
+    await settle();
+    slow.resolve({ projects: known, lastOpenedId: 1, warning: null });
+    await first;
+    await settle();
+
+    expectShowsB(store);
+  });
+
+  it('drops a failure to list the files of the previous project', async () => {
+    const slow = deferred<FileEntry[]>();
+    fake.api.listFiles.mockImplementationOnce(() => slow.promise);
+    const { store, init, openProject } = await load();
+    const { ApiError } = (await import('../../src/web/api.js')) as unknown as typeof import('../../src/web/transport/index.js');
+    const started = init();
+    await settle();
+
+    await openProject(2);
+    await settle();
+    slow.reject(new ApiError('not-found', 'Directory does not exist: /work/a'));
+    await started;
+    await settle();
+
+    expectShowsB(store);
+    expect(store.error).toBeNull();
   });
 
   it('drops a file that arrives after opening another one', async () => {
@@ -217,25 +282,26 @@ describe('projects in the UI', () => {
   });
 
   it('opens the project and the file named in the address', async () => {
-    const { store, init } = await load('#project=2&file=b.md');
+    const { store, init } = await load('#project=2&file=z.md');
 
     await init();
     await settle();
 
     expect(store.activeId).toBe(2);
-    expect(store.fileView).toEqual(file(2, 'b.md'));
+    expect(store.fileView).toEqual(file(2, 'z.md'));
   });
 
   it('falls back to the last opened project for an unknown project in the address', async () => {
     lastOpenedId = 2;
-    const { store, init } = await load('#project=99&file=a.md');
+    const { store, init } = await load('#project=99&file=z.md');
 
     await init();
     await settle();
 
     expect(store.activeId).toBe(2);
     expect(store.files).toEqual(entries(2));
-    expect(store.fileView).toEqual(file(2, 'b.md'));
+    // The file of the address belonged to the unknown project.
+    expect(store.fileView).toEqual(file(2, 'a.md'));
     expect(fake.api.listFiles).not.toHaveBeenCalledWith(99);
   });
 
