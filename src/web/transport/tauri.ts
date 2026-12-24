@@ -26,5 +26,8 @@ export function createTauriTransport(): Transport {
     setShowIgnored: (id, value) => call<ProjectState>('set_show_ignored', { id, value }),
     listFiles: (id) => call<FileEntry[]>('list_files', { id }),
     readFile: (id, path) => call<OpenFile>('read_file', { id, path }),
+    watchProject: () => {
+      throw new Error('not implemented');
+    },
   };
 }

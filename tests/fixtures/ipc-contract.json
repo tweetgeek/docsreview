@@ -51,6 +51,12 @@
       "command": "read_file",
       "args": { "id": 7, "path": "docs/a.md" },
       "response": { "path": "docs/a.md", "content": "# A\n", "tooLarge": false }
+    },
+    {
+      "method": "watchProject",
+      "command": "watch_project",
+      "args": { "id": 7, "onChange": "__CHANNEL__:1" },
+      "response": null
     }
   ]
 }

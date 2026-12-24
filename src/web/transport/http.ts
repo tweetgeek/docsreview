@@ -55,5 +55,8 @@ export function createHttpTransport(token: string): Transport {
     setShowIgnored: (id, value) => request<ProjectState>('PATCH', project(id), { showIgnored: value }),
     listFiles: (id) => request<FileEntry[]>('GET', `${project(id)}/files`),
     readFile: (id, path) => request<OpenFile>('GET', `${project(id)}/file?path=${encodeURIComponent(path)}`),
+    watchProject: () => {
+      throw new Error('not implemented');
+    },
   };
 }

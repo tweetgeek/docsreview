@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { addProject, expectActive, makeDir, openApp, removeDirs, resetProjects, treeFile, write } from './helpers.js';
+import { addProject, blockChanges, expectActive, makeDir, openApp, removeDirs, resetProjects, treeFile, write } from './helpers.js';
 
 const PLAN = 'docs/Rollout plan café #2.md';
 const SYNTAX = ['# Syntax', '', 'Run `npm start` and **wait**.', '', '- first step', '', '```sh', 'npm install', '```', ''];
@@ -255,6 +255,7 @@ test('a file above 1 MB is raw only and one at the limit has both panes', async 
 });
 
 test('a deleted file shows a message', async ({ page }) => {
+  await blockChanges(page);
   const root = await open(page, { 'a.md': 'a\n', 'b.md': 'b\n' });
   await fs.rm(path.join(root, 'b.md'));
 
@@ -265,6 +266,7 @@ test('a deleted file shows a message', async ({ page }) => {
 });
 
 test('reopening a file shows new content', async ({ page }) => {
+  await blockChanges(page);
   const root = await open(page, { 'a.md': 'old text\n', 'b.md': 'b\n' });
   await treeFile(page, 'b.md').click();
   await expect(page.locator('.file-path')).toHaveText('b.md');
@@ -303,4 +305,98 @@ test('the content policy blocks injected scripts and remote requests', async ({ 
   expect(blocked).toEqual(['connect-src', 'img-src', 'script-src-elem', 'style-src-attr']);
   await expect(page).toHaveTitle('DocsReview');
   expect(requested).toEqual([]);
+});
+
+const message = (page: Page) => page.locator('.main .empty');
+
+/** Lets the browser draw what has changed and pass on a scroll. */
+const drawn = (page: Page): Promise<void> =>
+  page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+
+test('a change on disk appears in both panes', async ({ page }) => {
+  const root = await open(page, { 'a.md': 'old text\n' });
+
+  await write(root, { 'a.md': 'new text\n' });
+
+  await expect(render(page).locator('p')).toHaveText('new text');
+  await expect(raw(page).locator('.raw-text')).toHaveText(['new text']);
+});
+
+test('a refresh keeps the scroll position of both panes', async ({ page }) => {
+  const sections = Array.from({ length: 80 }, (_, n) => `## Section ${n}\n\n${'Words of the section. '.repeat(30)}\n`);
+  const root = await open(page, { 'long.md': sections.join('\n') });
+  await expect(render(page).locator('h2')).toHaveCount(80);
+  const offsets = async (): Promise<number[]> => {
+    await drawn(page);
+    return [await raw(page).evaluate((el) => el.scrollTop), await render(page).evaluate((el) => el.scrollTop)];
+  };
+  await raw(page).evaluate((element) => (element.scrollTop = element.scrollHeight / 2));
+  await expect.poll(() => render(page).evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  const before = await offsets();
+  await expect.poll(offsets).toEqual(before);
+
+  sections[78] = '## Section 78\n\nChanged by the agent.\n';
+  await write(root, { 'long.md': sections.join('\n') });
+
+  await expect(render(page)).toContainText('Changed by the agent.');
+  await expect(raw(page)).toContainText('Changed by the agent.');
+  const after = await offsets();
+  for (const pane of [0, 1]) expect(Math.abs(after[pane]! - before[pane]!)).toBeLessThanOrEqual(1);
+});
+
+test('a change of another file keeps the selection', async ({ page }) => {
+  const root = await open(page, { 'a.md': 'Keep this selected.\n', 'b.md': 'b\n' });
+  const paragraph = render(page).locator('p');
+  await paragraph.selectText();
+  const selection = (): Promise<string> => page.evaluate(() => window.getSelection()?.toString() ?? '');
+  expect(await selection()).toBe('Keep this selected.');
+
+  await write(root, { 'b.md': 'changed\n', 'c.md': 'c\n' });
+
+  // The new file in the tree shows that the window has been refreshed.
+  await expect(treeFile(page, 'c.md')).toBeVisible();
+  await drawn(page);
+  expect(await selection()).toBe('Keep this selected.');
+  await expect(page.locator('.file-path')).toHaveText('a.md');
+});
+
+test('a deleted open file shows a message and comes back', async ({ page }) => {
+  const root = await open(page, { 'a.md': 'a text\n', 'b.md': 'b\n' });
+
+  await fs.rm(path.join(root, 'a.md'));
+
+  await expect(message(page)).toHaveText('The file does not exist.');
+  await expect(page.locator('[data-pane]')).toHaveCount(0);
+  await expect(treeFile(page, 'a.md')).toHaveCount(0);
+  await expect(treeFile(page, 'b.md')).toBeVisible();
+  await expect(page.locator('.tree-file.active')).toHaveCount(0);
+
+  await write(root, { 'a.md': 'back again\n' });
+
+  await expect(render(page).locator('p')).toHaveText('back again');
+  await expect(raw(page).locator('.raw-text')).toHaveText(['back again']);
+  await expect(treeFile(page, 'a.md')).toBeVisible();
+});
+
+test('a renamed open file shows a message and its new name in the tree', async ({ page }) => {
+  const root = await open(page, { 'a.md': 'a\n', 'other.md': 'other\n' });
+
+  await fs.rename(path.join(root, 'a.md'), path.join(root, 'b.md'));
+
+  await expect(treeFile(page, 'b.md')).toBeVisible();
+  await expect(treeFile(page, 'a.md')).toHaveCount(0);
+  await expect(message(page)).toHaveText('The file does not exist.');
+  await expect(page.locator('[data-pane]')).toHaveCount(0);
+});
+
+test('the only file being deleted shows the message about the file', async ({ page }) => {
+  const root = await open(page, { 'a.md': 'a\n' });
+
+  await fs.rm(path.join(root, 'a.md'));
+
+  await expect(message(page)).toHaveText('The file does not exist.');
+  await expect(page.locator('.tree-file')).toHaveCount(0);
+
+  await write(root, { 'a.md': 'back again\n' });
+  await expect(render(page).locator('p')).toHaveText('back again');
 });

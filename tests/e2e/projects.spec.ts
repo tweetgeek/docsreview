@@ -3,6 +3,7 @@ import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import {
   addProject,
+  blockChanges,
   dataDir,
   expectActive,
   makeDir,
@@ -127,6 +128,7 @@ test('switching projects changes the tree, the file and the header', async ({ pa
 test('switching back shows a file added on disk', async ({ page }) => {
   const first = await makeDir({ 'a.md': 'a\n' }, 'first');
   const second = await makeDir({ 'b.md': 'b\n' }, 'second');
+  await blockChanges(page);
   await openApp(page);
   await addProject(page, first);
   await expectActive(page, 'first', first);
@@ -233,4 +235,59 @@ test('starting the application adds no history entry', async ({ page }) => {
   await expect(fresh.locator('.file-path')).toHaveText('a.md');
   await fresh.goBack();
   expect(fresh.url()).toBe('about:blank');
+});
+
+test('after switching, changes of the new project appear', async ({ page }) => {
+  const first = await makeDir({ 'a.md': 'a\n' }, 'first');
+  const second = await makeDir({ 'b.md': 'old text\n' }, 'second');
+  await openApp(page);
+  await addProject(page, second);
+  await expectActive(page, 'second', second);
+  await addProject(page, first);
+  await expectActive(page, 'first', first);
+  await projectEntry(page, 'second').click();
+  await expect(page.locator('[data-pane="render"] p')).toHaveText('old text');
+
+  await write(second, { 'b.md': 'new text\n', 'later.md': 'later\n' });
+
+  await expect(page.locator('[data-pane="render"] p')).toHaveText('new text');
+  await expect(treeFile(page, 'later.md')).toBeVisible();
+  await expect(treeFile(page, 'a.md')).toHaveCount(0);
+});
+
+test('going back after a refresh opens the previous project', async ({ page }) => {
+  const handbook = await makeDir({ 'a.md': '# A\n' }, 'handbook');
+  const notes = await makeDir({ 'b.md': '# B\n' }, 'notes');
+  await openApp(page);
+  await addProject(page, handbook);
+  await expect(page.locator('.file-path')).toHaveText('a.md');
+  await addProject(page, notes);
+  await expect(page.locator('.file-path')).toHaveText('b.md');
+  await write(notes, { 'b.md': '# Changed\n', 'c.md': 'c\n' });
+  await expect(page.locator('[data-pane="render"] h1')).toHaveText('Changed');
+  await expect(treeFile(page, 'c.md')).toBeVisible();
+
+  await page.goBack();
+
+  await expectActive(page, 'handbook', handbook);
+  await expect(page.locator('.file-path')).toHaveText('a.md');
+});
+
+test('a project directory that disappears shows an error and returns', async ({ page }) => {
+  // The watch outlives the directory on macOS only; elsewhere the project has to be opened again.
+  test.skip(process.platform !== 'darwin', 'verified behaviour on macOS only');
+  const root = await makeDir({ 'a.md': 'a\n' }, 'moving');
+  await openApp(page);
+  await addProject(page, root);
+  await expect(page.locator('.file-path')).toHaveText('a.md');
+
+  await fs.rm(root, { recursive: true });
+
+  await expect(page.getByRole('alert').filter({ hasText: root })).toBeVisible();
+  await expect(page.locator('.tree-file')).toHaveCount(0);
+
+  await write(root, { 'a.md': 'a\n', 'back.md': 'back\n' });
+
+  await expect(treeFile(page, 'back.md')).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: root })).toHaveCount(0);
 });

@@ -38,6 +38,14 @@ export async function removeDirs(): Promise<void> {
   for (const dir of created.splice(0)) await fs.rm(dir, { recursive: true, force: true });
 }
 
+/**
+ * The browser never gets the stream of changes, so that what a test sees was read
+ * when something was opened and not by a refresh.
+ */
+export async function blockChanges(page: Page): Promise<void> {
+  await page.route('**/api/projects/*/changes', (route) => route.abort());
+}
+
 export async function openApp(page: Page): Promise<void> {
   await page.goto(`/?token=${TOKEN}`);
 }

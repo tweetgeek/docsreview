@@ -5,6 +5,7 @@ mod ignore_rules;
 mod paths;
 mod scanner;
 mod store;
+mod watch;
 
 use std::{
     fs,
@@ -13,6 +14,8 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
+
+pub use watch::{group_changes, Watch};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]

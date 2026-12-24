@@ -5,7 +5,11 @@ mod common;
 #[path = "../../crates/core/tests/common/shape.rs"]
 mod shape;
 
-use std::path::PathBuf;
+use std::{
+    path::PathBuf,
+    sync::mpsc::{channel, Receiver, RecvTimeoutError},
+    time::Duration,
+};
 
 use common::TempDir;
 use docsreview_core::App;
@@ -13,10 +17,10 @@ use docsreview_lib::{configure, DirectoryPicker};
 use serde_json::{json, Value};
 use shape::assert_shape;
 use tauri::{
-    ipc::{CallbackFn, InvokeBody},
+    ipc::{CallbackFn, InvokeBody, InvokeResponseBody},
     test::{get_ipc_response, mock_builder, MockRuntime, INVOKE_KEY},
     webview::InvokeRequest,
-    Manager, WebviewWindow, WebviewWindowBuilder,
+    Builder, Manager, WebviewWindow, WebviewWindowBuilder,
 };
 
 struct Window {
@@ -28,8 +32,26 @@ struct Window {
 impl Window {
     /// The application with a picker that answers `picked`.
     fn open(picked: Option<PathBuf>) -> Self {
+        Self::build(picked, mock_builder())
+    }
+
+    /// The same, with the messages of every channel: its id and their JSON.
+    fn listening(picked: Option<PathBuf>) -> (Self, Receiver<(u32, String)>) {
+        let (sent, received) = channel();
+        let builder = mock_builder().channel_interceptor(move |_, callback, _, body| {
+            let json = match body {
+                InvokeResponseBody::Json(json) => json.clone(),
+                InvokeResponseBody::Raw(bytes) => format!("{bytes:?}"),
+            };
+            let _ = sent.send((callback.0, json));
+            true
+        });
+        (Self::build(picked, builder), received)
+    }
+
+    fn build(picked: Option<PathBuf>, builder: Builder<MockRuntime>) -> Self {
         let data = TempDir::new();
-        let app = configure(mock_builder())
+        let app = configure(builder)
             .manage(App::new(data.path()))
             .manage(DirectoryPicker::new(move || picked.clone()))
             .build(tauri::generate_context!(test = true))
@@ -95,6 +117,7 @@ fn every_contract_command_is_answered() {
         assert_shape(&response, &entry["response"], command);
         match command {
             "add_project" => id = response["lastOpenedId"].clone(),
+            "watch_project" => assert_eq!(response, Value::Null),
             "set_show_ignored" => assert_eq!(response["projects"][0]["showIgnored"], true),
             "list_files" => assert_eq!(response, json!([{"path": "docs/a.md", "ignored": false}])),
             "read_file" => assert_eq!(
@@ -194,4 +217,68 @@ fn the_window_cannot_open_other_addresses_or_use_other_plugins() {
             json!({"options": {"directory": true}}),
         )
         .expect_err("the picker is not granted");
+}
+
+const PATIENCE: Duration = Duration::from_secs(10);
+/// Well above the 100 ms of grouping and the delay of the system.
+const SILENCE: Duration = Duration::from_millis(700);
+
+fn watch(window: &Window, id: &Value, channel: u32) {
+    let args = json!({"id": id, "onChange": format!("__CHANNEL__:{channel}")});
+    assert_eq!(window.invoke("watch_project", args), Ok(Value::Null));
+}
+
+fn drain(messages: &Receiver<(u32, String)>) {
+    while messages.recv_timeout(SILENCE).is_ok() {}
+}
+
+#[test]
+fn changes_reach_the_channel_of_the_window() {
+    let work = TempDir::new();
+    let (window, messages) = Window::listening(Some(work.mkdir("app")));
+    let id = window.invoke("add_project", json!({})).unwrap()["lastOpenedId"].clone();
+    watch(&window, &id, 7);
+    drain(&messages);
+
+    for content in ["first\n", "second\n"] {
+        work.write("app/plan.md", content);
+
+        let message = messages.recv_timeout(PATIENCE).expect("a message");
+        // The signal carries nothing: no paths and no content.
+        assert_eq!(message, (7, "null".to_string()));
+        assert_eq!(
+            messages.recv_timeout(SILENCE),
+            Err(RecvTimeoutError::Timeout)
+        );
+    }
+}
+
+#[test]
+fn watching_another_project_ends_the_previous_watch() {
+    let work = TempDir::new();
+    let first = work.mkdir("first");
+    let (window, messages) = Window::listening(Some(first));
+    let first_id = window.invoke("add_project", json!({})).unwrap()["lastOpenedId"].clone();
+    let second = work.mkdir("second");
+    let second_id = window
+        ._app
+        .state::<App>()
+        .add_project(&second)
+        .unwrap()
+        .last_opened_id;
+    watch(&window, &first_id, 1);
+    watch(&window, &json!(second_id), 2);
+    drain(&messages);
+
+    work.write("first/a.md", "a\n");
+    assert_eq!(
+        messages.recv_timeout(SILENCE),
+        Err(RecvTimeoutError::Timeout)
+    );
+
+    work.write("second/b.md", "b\n");
+    assert_eq!(
+        messages.recv_timeout(PATIENCE).expect("a message"),
+        (2, "null".to_string())
+    );
 }
