@@ -1,18 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
-import CommentsView from './components/CommentsView.vue';
-import DirPicker from './components/DirPicker.vue';
+import { onMounted } from 'vue';
 import FilesView from './components/FilesView.vue';
-import { FONT_SCALES, formatFontScale, largerFontScale, smallerFontScale, DEFAULT_FONT_SCALE } from './lib/fontScale.js';
-import { init, navigate, setFontScale, store } from './state.js';
+import FileTree from './components/FileTree.vue';
+import { DEFAULT_FONT_SCALE, FONT_SCALES, formatFontScale, largerFontScale, smallerFontScale } from './lib/fontScale.js';
+import { activeProject, addProject, dismissWarning, init, openProject, setFontScale, store } from './state.js';
 import { t } from './strings.js';
-
-const pickerOpen = ref(false);
-const warningDismissed = ref(false);
-
-const openCount = computed(
-  () => store.comments.comments.filter((comment) => comment.status === 'open' && !comment.fileMissing).length,
-);
 
 onMounted(init);
 </script>
@@ -21,19 +13,7 @@ onMounted(init);
   <div class="app">
     <header class="header">
       <strong class="app-name">{{ t.appName }}</strong>
-      <nav class="tabs">
-        <button type="button" :class="{ active: store.route.tab === 'files' }" @click="navigate({ tab: 'files' })">
-          {{ t.tabFiles }}
-        </button>
-        <button
-          type="button"
-          :class="{ active: store.route.tab === 'comments' }"
-          @click="navigate({ tab: 'comments' })"
-        >
-          {{ t.tabComments }} ({{ openCount }})
-        </button>
-      </nav>
-      <span class="root" :title="store.session?.root">{{ store.session?.root }}</span>
+      <span class="root" :title="activeProject?.root">{{ activeProject?.root }}</span>
       <div class="font-scale" role="group" :aria-label="t.fontSize">
         <button
           type="button"
@@ -63,20 +43,45 @@ onMounted(init);
           A+
         </button>
       </div>
-      <button type="button" :disabled="!store.connected" @click="pickerOpen = true">{{ t.changeDir }}</button>
     </header>
-    <div v-if="!store.connected" class="banner error" role="alert">{{ t.connectionLost }}</div>
-    <div v-if="store.session?.warning && !warningDismissed" class="banner warning" role="alert">
-      {{ store.session.warning }}
-      <button type="button" @click="warningDismissed = true">{{ t.dismiss }}</button>
+    <div v-if="store.warning !== null" class="banner warning" role="alert">
+      {{ store.warning }}
+      <button type="button" @click="dismissWarning">{{ t.dismiss }}</button>
     </div>
     <div v-if="store.error !== null" class="banner error" role="alert">
       {{ store.error }}
       <button type="button" @click="store.error = null">{{ t.dismiss }}</button>
     </div>
-    <div v-if="store.notice !== null" class="banner notice" role="status">{{ store.notice }}</div>
-    <FilesView v-if="store.route.tab === 'files'" @change-dir="pickerOpen = true" />
-    <CommentsView v-else />
-    <DirPicker v-if="pickerOpen" @close="pickerOpen = false" />
+    <div class="files-view">
+      <aside class="sidebar">
+        <nav class="projects" :aria-label="t.projects">
+          <ul>
+            <li v-for="project in store.projects" :key="project.id">
+              <button
+                type="button"
+                :title="project.root"
+                :aria-current="project.id === store.activeId ? 'true' : undefined"
+                @click="openProject(project.id)"
+              >
+                {{ project.name }}
+              </button>
+            </li>
+          </ul>
+        </nav>
+        <button v-if="store.projects.length > 0" type="button" class="add-project" @click="addProject">
+          {{ t.addProject }}
+        </button>
+        <div v-if="store.treeError !== null" class="banner error" role="alert">{{ store.treeError }}</div>
+        <FileTree v-else-if="activeProject !== undefined" />
+      </aside>
+      <section class="main">
+        <div v-if="store.projects.length === 0" class="empty">
+          <p>{{ t.noProjects }}</p>
+          <p class="hint">{{ t.addFirstProject }}</p>
+          <button type="button" class="primary" @click="addProject">{{ t.addProject }}</button>
+        </div>
+        <FilesView v-else-if="activeProject !== undefined && store.treeError === null" />
+      </section>
+    </div>
   </div>
 </template>

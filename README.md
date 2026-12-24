@@ -2,77 +2,92 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A local tool for reviewing Markdown files written for and by AI agents (skills, documentation, ADRs, specifications). It shows the raw Markdown next to the rendered version, lets you comment on lines and produces output you can paste straight back to the agent.
+A local desktop application for reviewing Markdown files written for and by AI agents (skills, documentation, ADRs, specifications). It keeps a list of your projects and shows the raw Markdown next to the rendered version.
 
-![DocsReview demo](docs/demo.gif)
+Commenting on lines, and handing the comments back to the agent, will return in a later version. Until then you can use the [command-line version](#command-line-version).
 
 ## Requirements
 
-- Node.js 20.19 or newer to run it.
-- Node.js 22.12 or newer to work on the project (Vitest requires it).
+There are no installers yet, so you build the application from source. It is checked on macOS only.
 
-## Installation
+- Node.js 22.12 or newer.
+- A stable Rust toolchain, installed with [rustup](https://rustup.rs/).
+- The [system dependencies of Tauri](https://v2.tauri.app/start/prerequisites/); on macOS these are the Xcode Command Line Tools.
+
+## Build and start
 
 ```sh
+npm ci
+npm run app:build
+```
+
+The application is created as `target/release/bundle/macos/DocsReview.app`. Start it from Finder; it needs neither a terminal nor Node.js. The first build takes several minutes.
+
+## Projects
+
+A project is one working directory. Click "Add project" and choose the directory in the system dialog. Adding a directory that is already on the list opens the existing project. The last opened project is opened again after a restart.
+
+## Which files are shown
+
+The application shows `.md` files that git does not ignore. The "Show ignored" toggle above the tree reveals the rest and is remembered for each project. The `.git` and `node_modules` directories are always skipped, and so are symbolic links. A file larger than 1 MB is shown as raw text only.
+
+Changes made on disk are not watched yet: open the file or the project again to read them.
+
+## Where data is stored
+
+The list of projects is in `projects.json` in the application data directory, on macOS `~/Library/Application Support/pl.tweetgeek.docsreview/`. The font size and the collapsed directories are kept by the web view. Your projects are never modified.
+
+Data of the command-line version in `~/.docsreview/` is neither read nor changed.
+
+## Command-line version
+
+The last version with the `docsreview` command and with comments is available under the git tag `v0.1.0`. In a separate clone:
+
+```sh
+git checkout v0.1.0
 npm install
 npm run build
 npm link
 ```
 
-## Usage
-
-Run the tool in the same directory the agent works in, because paths in the output are relative to the working directory:
-
-```sh
-docsreview [directory] [--port <n>] [--no-open]
-```
-
-- `directory`: working directory; defaults to the current one.
-- `--port <n>`: server port; defaults to 4477, or the next free one if that is taken.
-- `--no-open`: do not open the browser.
-
-The server listens on `127.0.0.1` only and prints an address containing a token. Without the token the API does not respond.
-
-## What a round looks like
-
-1. In the "Files" tab, add comments to lines in the RAW pane or to blocks in the RENDER pane.
-2. In the "Comments" tab, click "Copy" and paste the output to the agent. This is the handoff: it starts a new round.
-3. The agent changes the files. The tree marks changed and new files, and changed lines are highlighted.
-4. Comments whose line changed land in the "Needs check" group. You resolve each one, edit it, or mark it as still valid.
-5. The next "Copy" starts the next round.
-
-Output format:
-
-```
-### docs/adr/0001-storage.md:8 > justify the choice
-```
-
-## Which files are shown
-
-The tool shows `.md` files that git does not ignore. The "Show ignored" toggle above the tree reveals the rest. The `.git` and `node_modules` directories are always skipped.
-
-## Where data is stored
-
-Comments and file snapshots live in `~/.docsreview/`, separately for each working directory. Reviewed files are never modified.
+Its README, at the same tag, describes how to use it.
 
 ## Development
 
 ```sh
-npm test            # unit and integration tests
-npm run test:e2e    # build and end-to-end tests (Playwright)
+npm run app:dev        # the application with live reload of the UI
 npm run typecheck
+npm run lint:rust      # cargo fmt --check and clippy
+npm test               # Vitest
+npm run test:rust      # cargo test
+npm run test:e2e       # builds the test UI and the test server, then runs Playwright
 ```
 
 Before the first end-to-end run: `npx playwright install chromium`.
 
-Development mode is two processes:
+`src/web` is the UI, `src-tauri` the application, and `crates/core` the logic of projects and files. `src/core` holds the comment logic that a later version builds on.
+
+### Test mode
+
+Playwright cannot drive the application window, so `crates/test-server` serves the same UI and logic over HTTP on `127.0.0.1`. It is for tests only and is not part of the application.
 
 ```sh
-npm run dev:server -- <directory>   # API on port 4477, token "dev"
-npm run dev:web                     # Vite with a proxy to the API
+npm run build:http
+cargo build -p docsreview-test-server
+DOCSREVIEW_TOKEN=dev DOCSREVIEW_DATA_DIR=.tg/local/dev-data target/debug/docsreview-test-server --web-dir dist/web-http --port 4478
 ```
 
-Then open `http://localhost:5173/?token=dev`.
+Then open `http://127.0.0.1:4478/?token=dev`.
+
+### Mutation testing
+
+Rust is mutated with [cargo-mutants](https://mutants.rs/) (`cargo install cargo-mutants`), TypeScript with StrykerJS. One script runs both, and each language has to reach the minimum score:
+
+```sh
+node scripts/mutate.mjs --min 80 crates/core/src/paths.rs src/web/lib/tree.ts
+```
+
+For Rust only the lines changed since `origin/main` are mutated; add `--whole-file` to mutate everything.
 
 The glossary is in `CONTEXT.md`.
 

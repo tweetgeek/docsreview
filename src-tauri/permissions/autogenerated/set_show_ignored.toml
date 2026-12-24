@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-show-ignored"
+description = "Enables the set_show_ignored command without any pre-configured scope."
+commands.allow = ["set_show_ignored"]
+
+[[permission]]
+identifier = "deny-set-show-ignored"
+description = "Denies the set_show_ignored command without any pre-configured scope."
+commands.deny = ["set_show_ignored"]

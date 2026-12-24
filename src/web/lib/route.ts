@@ -1,21 +1,20 @@
-export type Tab = 'files' | 'comments';
-
 export interface Route {
-  tab: Tab;
+  project: number | null;
   file: string | null;
 }
 
 export function parseRoute(hash: string): Route {
   const params = new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash);
+  const project = params.get('project') ?? '';
   return {
-    tab: params.get('tab') === 'comments' ? 'comments' : 'files',
+    project: /^[1-9]\d*$/.test(project) ? Number(project) : null,
     file: params.get('file') || null,
   };
 }
 
 export function formatRoute(route: Route): string {
   const params = new URLSearchParams();
-  params.set('tab', route.tab);
+  if (route.project !== null) params.set('project', String(route.project));
   if (route.file !== null) params.set('file', route.file);
   return `#${params.toString()}`;
 }

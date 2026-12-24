@@ -7,3 +7,6 @@ playwright-report/
 .tg/local/
 .stryker-tmp/
 reports/
+target/
+src-tauri/gen/
+mutants.out*/

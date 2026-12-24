@@ -12,10 +12,10 @@ rules:
     - 'The first line under the "# Proposal" heading is "Kaneo: DR-<n>".'
   design:
     - Record every owner decision under "Decisions" with its date. Questions only the owner can answer go under "Open questions".
-    - The supervisor appends "Approved by owner: <YYYY-MM-DD>" after the owner approves; nobody else writes that line.
+    - 'The supervisor appends "Approved by owner: <YYYY-MM-DD>" after the owner approves; nobody else writes that line.'
   tasks:
     - 'Group 1 is "Tests (red)": one task per spec scenario naming the test file, the test name and its kind. These tests are written and reviewed before any implementation.'
-    - Every implementation task names the tests that prove it (unit, server or Playwright test). Every spec scenario maps to at least one test.
+    - Every implementation task names the tests that prove it (unit, Rust test or Playwright test). Every spec scenario maps to at least one test.
     - Prefix checks the product owner does by hand with "[manual]" and checks the QA agent does in the running app with "[qa]".
     - No tasks for "CI green", "review passed" or "PR opened".
 

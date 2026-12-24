@@ -1,6 +1,7 @@
 {
   "name": "docsreview",
   "version": "0.1.0",
+  "private": true,
   "description": "Local review tool for Markdown files written for and by AI agents",
   "license": "MIT",
   "author": "Sebastian Dawidziak",
@@ -18,45 +19,37 @@
     "ai-agents",
     "code-review",
     "documentation",
-    "cli",
     "vue",
     "local-first"
   ],
   "type": "module",
-  "bin": {
-    "docsreview": "dist/server/cli.js"
-  },
-  "files": [
-    "dist"
-  ],
   "engines": {
-    "node": ">=20.19.0"
+    "node": ">=22.12.0"
   },
   "scripts": {
-    "dev:server": "DOCSREVIEW_TOKEN=dev tsx watch src/server/cli.ts --no-open",
     "dev:web": "vite",
-    "build": "vite build && tsc -p tsconfig.server.json",
-    "typecheck": "vue-tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.server.json",
+    "build": "vite build",
+    "build:http": "vite build --mode http",
+    "app:dev": "tauri dev",
+    "app:build": "tauri build --bundles app",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json",
+    "lint:rust": "cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings",
     "test": "vitest run",
-    "test:e2e": "npm run build && playwright test",
-    "demo": "npm run build && node scripts/record-demo.mjs"
+    "test:rust": "cargo test --workspace --locked",
+    "test:e2e": "npm run build:http && cargo build -p docsreview-test-server --locked && playwright test"
   },
   "dependencies": {
-    "@hono/node-server": "^2.1.6",
-    "chokidar": "^5.0.0",
-    "diff": "^9.0.0",
-    "hono": "^4.13.28",
-    "ignore": "^7.0.11",
-    "open": "^11.0.4"
+    "@tauri-apps/api": "^2.13.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
     "@stryker-mutator/core": "^10.2.0",
     "@stryker-mutator/vitest-runner": "^10.2.0",
+    "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^24.0.0",
     "@vitejs/plugin-vue": "^6.0.9",
+    "diff": "^9.0.0",
     "markdown-it": "^15.0.2",
-    "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "vite": "^8.4.6",
     "vitest": "^5.0.3",

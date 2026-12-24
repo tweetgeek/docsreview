@@ -13,7 +13,8 @@ This project uses the `tg` plugin (marketplace `tweetgeek`, repo `tweetgeek/ai-e
   + mutation (`tg/local-gate`) → code review (`tg/code-review`) → QA (`tg/qa`) → hand-off report → owner review
   (→ `/tg:rework`) → `/tg:done`. CI is expensive: local gates first; with `ci.runner: github` the PR stays a draft
   and CI runs once, in `/tg:done`, right before the merge.
-- Gates (from `.tg/config.yaml`): fast `npm run typecheck`, `npx vitest run {files}`; full `npm run typecheck && npm test && npm run test:e2e`; mutation
-  StrykerJS min 80% on changed files.
+- Gates (from `.tg/config.yaml`): fast `npm run typecheck`, `npm run lint:rust`, `npx vitest run {files}`,
+  `cargo test --workspace --locked`; full `npm run typecheck && npm run lint:rust && npm test && npm run test:rust
+  && npm run test:e2e`; mutation `scripts/mutate.mjs` (cargo-mutants and StrykerJS), min 80% each on changed files.
 - Never weaken a gate: files in `protected_paths` change only with the owner's approval.
 <!-- tg:end -->

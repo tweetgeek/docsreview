@@ -3,7 +3,7 @@ version: 4
 
 project:
   name: DocsReview
-  stack: TypeScript, Node CLI + Hono server, Vue 3 + Vite, Vitest, Playwright, npm
+  stack: TypeScript, Vue 3 + Vite, Rust, Tauri 2, Vitest, Playwright, npm, cargo
   notes: Public repo (MIT). Local-only tool. Domain terms are defined in CONTEXT.md.
 
 languages: { spec: en, tracker: pl, pr: en, reports: pl, commits: en }
@@ -33,46 +33,52 @@ git:
 commands:
   setup: npm ci && npx playwright install chromium
   types: npm run typecheck
-  test: npm test
+  format: cargo fmt --all
+  lint: npm run lint:rust
+  test: npm test && npm run test:rust
   test_files: npx vitest run {files}
   test_filter: npx vitest run -t '{filter}'
   build: npm run build
   e2e: npm run test:e2e
-  full: npm run typecheck && npm test && npm run test:e2e
+  full: npm run typecheck && npm run lint:rust && npm test && npm run test:rust && npm run test:e2e
+  extra_fast:
+    rust: cargo test --workspace --locked
 
 mutation:
-  tool: stryker
-  command: npx stryker run --mutate {files_csv}
-  single: npx stryker run --mutate {file}
+  tool: other
+  command: node scripts/mutate.mjs --min {min} {files}
+  single: node scripts/mutate.mjs --min 80 --whole-file {file}
   min_score: 80
-  source_globs: ["src/*.ts"]
-  exclude: ["\\.d\\.ts$", "types\\.ts$"]
-  critical_paths: ["src/core/**", "src/server/security.ts"]
-  ignore_syntax: "// Stryker disable next-line <Mutator>: <reason>"
+  source_globs: ["src/*.ts", "crates/*/src/*.rs", "src-tauri/src/*.rs"]
+  exclude: ["\\.d\\.ts$", "types\\.ts$", "^src/web/strings\\.ts$", "(^|/)build\\.rs$", "(^|/)main\\.rs$"]
+  critical_paths: ["src/core/**", "crates/core/src/paths.rs", "crates/test-server/src/security.rs"]
+  ignore_syntax: "TypeScript: // Stryker disable next-line <Mutator>: <reason>; Rust: #[mutants::skip] with a reason (needs the owner's approval)"
 
 ci:
   provider: none
 
 qa:
   method: playwright
-  start: npm run build && node tests/e2e/prepare.mjs comments && DOCSREVIEW_TOKEN=qa DOCSREVIEW_HOME=.tg/local/qa-home node dist/server/cli.js tests/e2e/.work/comments/root --no-open --port 4477
-  url: http://127.0.0.1:4477/
+  start: npm run build:http && cargo build -p docsreview-test-server && node tests/e2e/prepare.mjs preview && DOCSREVIEW_TOKEN=qa DOCSREVIEW_DATA_DIR=.tg/local/qa-data target/debug/docsreview-test-server --web-dir dist/web-http --port 4478
+  url: http://127.0.0.1:4478/?token=qa
   login: none
-  required_when: ["src/web/**", "src/server/**"]
+  required_when: ["src/web/**", "crates/**", "src-tauri/**"]
 
 review:
   checklist:
-    - "Security: the server stays local-only; token and host checks cover every API route; no file access outside the working directory"
+    - "Security: the application opens no port; the test server checks token and Host on every API route; the web view passes project ids, never directories; no file access outside the project"
     - "Domain terms in code, UI and docs follow CONTEXT.md"
     - "UI text lives in src/web/strings.ts, in English"
   test_kinds:
     - "Domain logic (src/core) -> unit test"
-    - "Server route or file handling -> test in tests/server"
+    - "Rust core -> test in crates/core/tests; HTTP -> crates/test-server/tests; Tauri commands -> src-tauri/tests"
     - "UI flow -> Playwright test in tests/e2e"
-  high_effort_paths: ["src/core/**", "src/server/security.ts", "src/server/files.ts", "src/server/store.ts"]
+  high_effort_paths: ["src/core/**", "crates/core/src/**", "crates/test-server/src/security.rs", "src-tauri/capabilities/**"]
 
 protected_paths:
   - "tsconfig*.json"
   - vitest.config.ts
   - playwright.config.ts
   - stryker.config.json
+  - scripts/mutate.mjs
+  - "src-tauri/capabilities/**"
