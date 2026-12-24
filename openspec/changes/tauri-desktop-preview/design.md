@@ -155,8 +155,8 @@ Values for `.tg/config.yaml`, entered with `/tg:setup update`:
 | `mutation.source_globs` | `src/*.ts`, `crates/*/src/*.rs`, `src-tauri/src/*.rs` |
 | `mutation.exclude` | the present entries, and those from open question 4 |
 | `mutation.critical_paths` | `src/core/**`, `crates/core/src/paths.rs`, `crates/test-server/src/security.rs` |
-| `qa.start` | `npm run build:http && cargo build -p docsreview-test-server && node tests/e2e/prepare.mjs preview && DOCSREVIEW_TOKEN=qa DOCSREVIEW_DATA_DIR=.tg/local/qa-data target/debug/docsreview-test-server --web-dir dist/web-http --port 4477` |
-| `qa.url` | `http://127.0.0.1:4477/?token=qa` |
+| `qa.start` | `npm run build:http && cargo build -p docsreview-test-server && node tests/e2e/prepare.mjs preview && DOCSREVIEW_TOKEN=qa DOCSREVIEW_DATA_DIR=.tg/local/qa-data target/debug/docsreview-test-server --web-dir dist/web-http --port 4478` |
+| `qa.url` | `http://127.0.0.1:4478/?token=qa` |
 | `qa.required_when` | `src/web/**`, `crates/**`, `src-tauri/**` |
 | `review.checklist` | the security entry becomes: "the application opens no port; the test server checks token and Host on every API route; the web view passes project ids, never directories; no file access outside the project" |
 | `review.test_kinds` | the server entry becomes: "Rust core -> test in `crates/core/tests`; HTTP -> `crates/test-server/tests`; Tauri commands -> `src-tauri/tests`" |
