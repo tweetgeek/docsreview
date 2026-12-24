@@ -6,13 +6,17 @@ Names in parentheses are the equivalents used in the code.
 
 ## Language
 
+**Project** (`project`):
+One working directory with a name, added by the reviewer to the list.
+_Avoid_: workspace, repository, folder
+
 **Review** (`review`):
 A set of comments assigned to one working directory. The same file seen through two different working directories belongs to two independent reviews.
 _Avoid_: session, state; do not use as the name of a view or tab
 
 **Working directory** (`root`):
-The directory chosen by the reviewer, in which the tool looks for files to review. It defines the identity of the review and is the reference point for all file paths.
-_Avoid_: project, repository, folder
+The directory chosen by the reviewer, in which the tool looks for files to review. It defines the identity of the review and is the reference point for all file paths. Each project has exactly one.
+_Avoid_: repository, folder
 
 **File** (`file`):
 A Markdown (`.md`) file located in the working directory, identified by its path relative to that directory.
