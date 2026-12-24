@@ -43,10 +43,10 @@ describe('resolveLink', () => {
     expect(resolveLink('docs/guide.md', 'README.MD')).toEqual({ kind: 'file', path: 'docs/README.MD' });
   });
 
-  it('decodes percent-encoded names with spaces and Polish letters', () => {
-    expect(resolveLink('docs/guide.md', 'Plan%20wdro%C5%BCenia%20%232.md')).toEqual({
+  it('decodes percent-encoded names with spaces and accented letters', () => {
+    expect(resolveLink('docs/guide.md', 'Rollout%20plan%20caf%C3%A9%20%232.md')).toEqual({
       kind: 'file',
-      path: 'docs/Plan wdrożenia #2.md',
+      path: 'docs/Rollout plan café #2.md',
     });
     expect(resolveLink('docs/guide.md', 'zażółć.md')).toEqual({ kind: 'file', path: 'docs/zażółć.md' });
   });

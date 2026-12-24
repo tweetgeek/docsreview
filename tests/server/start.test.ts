@@ -70,10 +70,10 @@ describe('parseCliArgs', () => {
   });
 
   it('rejects a port that is not a number in range, unknown options and extra directories', () => {
-    expect(() => parseCliArgs(['--port', 'abc'])).toThrow('Nieprawidłowy port: abc');
-    expect(() => parseCliArgs(['--port', '70000'])).toThrow('Nieprawidłowy port');
+    expect(() => parseCliArgs(['--port', 'abc'])).toThrow('Invalid port: abc');
+    expect(() => parseCliArgs(['--port', '70000'])).toThrow('Invalid port');
     expect(() => parseCliArgs(['--frobnicate'])).toThrow();
-    expect(() => parseCliArgs(['a', 'b'])).toThrow('Podaj najwyżej jeden katalog');
+    expect(() => parseCliArgs(['a', 'b'])).toThrow('Provide at most one directory');
   });
 });
 
@@ -81,7 +81,7 @@ describe('startServer', () => {
   it('fails with a readable message for a directory that does not exist', async () => {
     await expect(
       startServer({ root: path.join(ws.root, 'missing'), port: 0, webDir: null }),
-    ).rejects.toMatchObject({ status: 400, message: expect.stringContaining('Katalog nie istnieje') });
+    ).rejects.toMatchObject({ status: 400, message: expect.stringContaining('Directory does not exist') });
   });
 
   it('serves the API on 127.0.0.1 with the token in the URL and remembers the directory', async () => {

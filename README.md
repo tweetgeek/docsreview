@@ -1,13 +1,17 @@
 # DocsReview
 
-Lokalne narzędzie do review plików Markdown pisanych dla agentów AI i przez agentów (skille, dokumentacja, ADR, specyfikacje). Pokazuje surowy markdown obok wersji wyrenderowanej, pozwala komentować linie i generuje output do wklejenia agentowi.
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-## Wymagania
+A local tool for reviewing Markdown files written for and by AI agents (skills, documentation, ADRs, specifications). It shows the raw Markdown next to the rendered version, lets you comment on lines and produces output you can paste straight back to the agent.
 
-- Node.js 20.19 lub nowszy do uruchamiania.
-- Node.js 22.12 lub nowszy do pracy nad projektem (wymaga tego Vitest).
+![DocsReview demo](docs/demo.gif)
 
-## Instalacja
+## Requirements
+
+- Node.js 20.19 or newer to run it.
+- Node.js 22.12 or newer to work on the project (Vitest requires it).
+
+## Installation
 
 ```sh
 npm install
@@ -15,59 +19,63 @@ npm run build
 npm link
 ```
 
-## Uruchomienie
+## Usage
 
-Uruchom narzędzie w tym samym katalogu, w którym pracuje agent, bo ścieżki w outpucie są względne do katalogu roboczego:
-
-```sh
-docsreview [katalog] [--port <n>] [--no-open]
-```
-
-- `katalog`: katalog roboczy; domyślnie bieżący.
-- `--port <n>`: port serwera; domyślnie 4477, a gdy jest zajęty, kolejny wolny.
-- `--no-open`: nie otwieraj przeglądarki.
-
-Serwer nasłuchuje tylko na `127.0.0.1` i wypisuje adres z tokenem. Bez tokenu API nie odpowiada.
-
-## Jak wygląda runda
-
-1. W zakładce „Pliki” dodajesz komentarze do linii w panelu RAW albo do bloków w panelu RENDER.
-2. W zakładce „Komentarze” klikasz „Kopiuj” i wklejasz output agentowi. To jest przekazanie: zaczyna nową rundę.
-3. Agent zmienia pliki. Drzewo oznacza pliki zmienione i nowe, a zmienione linie są podświetlone.
-4. Komentarze, których linia się zmieniła, trafiają do grupy „Do sprawdzenia”. Każdy rozwiązujesz, edytujesz albo oznaczasz jako nadal aktualny.
-5. Kolejne „Kopiuj” zaczyna następną rundę.
-
-Format outputu:
-
-```
-### docs/adr/0001-storage.md:8 > uzasadnij wybór
-```
-
-## Które pliki widać
-
-Narzędzie pokazuje pliki `.md`, których git nie ignoruje. Przełącznik „Pokaż ignorowane” nad drzewem odsłania pozostałe. Katalogi `.git` i `node_modules` są pomijane zawsze.
-
-## Gdzie są dane
-
-Komentarze i migawki plików leżą w `~/.docsreview/`, osobno dla każdego katalogu roboczego. Recenzowane pliki nie są nigdy modyfikowane.
-
-## Rozwój
+Run the tool in the same directory the agent works in, because paths in the output are relative to the working directory:
 
 ```sh
-npm test            # testy jednostkowe i integracyjne
-npm run test:e2e    # budowanie i testy end-to-end (Playwright)
+docsreview [directory] [--port <n>] [--no-open]
+```
+
+- `directory`: working directory; defaults to the current one.
+- `--port <n>`: server port; defaults to 4477, or the next free one if that is taken.
+- `--no-open`: do not open the browser.
+
+The server listens on `127.0.0.1` only and prints an address containing a token. Without the token the API does not respond.
+
+## What a round looks like
+
+1. In the "Files" tab, add comments to lines in the RAW pane or to blocks in the RENDER pane.
+2. In the "Comments" tab, click "Copy" and paste the output to the agent. This is the handoff: it starts a new round.
+3. The agent changes the files. The tree marks changed and new files, and changed lines are highlighted.
+4. Comments whose line changed land in the "Needs check" group. You resolve each one, edit it, or mark it as still valid.
+5. The next "Copy" starts the next round.
+
+Output format:
+
+```
+### docs/adr/0001-storage.md:8 > justify the choice
+```
+
+## Which files are shown
+
+The tool shows `.md` files that git does not ignore. The "Show ignored" toggle above the tree reveals the rest. The `.git` and `node_modules` directories are always skipped.
+
+## Where data is stored
+
+Comments and file snapshots live in `~/.docsreview/`, separately for each working directory. Reviewed files are never modified.
+
+## Development
+
+```sh
+npm test            # unit and integration tests
+npm run test:e2e    # build and end-to-end tests (Playwright)
 npm run typecheck
 ```
 
-Przed pierwszym uruchomieniem testów end-to-end: `npx playwright install chromium`.
+Before the first end-to-end run: `npx playwright install chromium`.
 
-Tryb deweloperski to dwa procesy:
+Development mode is two processes:
 
 ```sh
-npm run dev:server -- <katalog>   # API na porcie 4477, token "dev"
-npm run dev:web                   # Vite z proxy do API
+npm run dev:server -- <directory>   # API on port 4477, token "dev"
+npm run dev:web                     # Vite with a proxy to the API
 ```
 
-Potem otwórz `http://localhost:5173/?token=dev`.
+Then open `http://localhost:5173/?token=dev`.
 
-Słownik pojęć jest w `CONTEXT.md`, a decyzje architektoniczne w `docs/adr/`.
+The glossary is in `CONTEXT.md` and architectural decisions are in `docs/adr/`.
+
+## License
+
+[MIT](LICENSE)

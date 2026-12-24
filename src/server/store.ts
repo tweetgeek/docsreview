@@ -75,7 +75,7 @@ export async function loadState(root: string): Promise<ReviewState> {
   }
   warnings.set(
     root,
-    `Plik stanu był uszkodzony i został odłożony jako ${path.basename(broken)}. Review zaczyna od pustego stanu.`,
+    `The state file was corrupted and was set aside as ${path.basename(broken)}. The review starts from an empty state.`,
   );
   return emptyState(root);
 }

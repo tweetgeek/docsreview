@@ -5,7 +5,7 @@ const name = process.argv[2];
 if (name === undefined) throw new Error('usage: node tests/e2e/prepare.mjs <name>');
 
 const work = path.resolve('tests/e2e/.work', name);
-const guide = ['# Przewodnik', '', 'Uruchom `npm start`.', '', '- krok pierwszy', '- krok drugi', ''].join('\n');
+const guide = ['# Guide', '', 'Run `npm start`.', '', '- first step', '- second step', ''].join('\n');
 
 await fs.rm(work, { recursive: true, force: true });
 await fs.mkdir(path.join(work, 'root/docs'), { recursive: true });
@@ -13,11 +13,11 @@ await fs.mkdir(path.join(work, 'home'), { recursive: true });
 await fs.writeFile(path.join(work, 'root/docs/guide.md'), guide);
 
 if (name === 'comments') {
-  await fs.writeFile(path.join(work, 'root/docs/Plan wdrożenia #2.md'), '# Plan\n\nTreść planu.\n');
-  await fs.writeFile(path.join(work, 'root/docs/links.md'), '# Linki\n\nZobacz [przewodnik](guide.md).\n');
+  await fs.writeFile(path.join(work, 'root/docs/Rollout plan café #2.md'), '# Plan\n\nPlan body.\n');
+  await fs.writeFile(path.join(work, 'root/docs/links.md'), '# Links\n\nSee [the guide](guide.md).\n');
   await fs.writeFile(
     path.join(work, 'root/docs/syntax.md'),
-    ['# Składnia', '', 'Uruchom `npm start` i **poczekaj**.', '', '- krok pierwszy', '', '```sh', 'npm install', '```', ''].join('\n'),
+    ['# Syntax', '', 'Run `npm start` and **wait**.', '', '- first step', '', '```sh', 'npm install', '```', ''].join('\n'),
   );
 }
 

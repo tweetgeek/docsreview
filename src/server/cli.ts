@@ -29,14 +29,14 @@ async function main(): Promise<void> {
     fail(error instanceof Error ? error.message : String(error));
   }
 
-  console.log(`DocsReview działa: ${server.url}`);
+  console.log(`DocsReview is running: ${server.url}`);
   console.log(`Katalog roboczy:   ${server.root}`);
   console.log('Zatrzymanie: Ctrl+C');
   if (args.open) {
     try {
       await open(server.url);
     } catch {
-      console.warn('Nie udało się otworzyć przeglądarki. Otwórz powyższy adres samodzielnie.');
+      console.warn('Could not open the browser. Open the address above yourself.');
     }
   }
 

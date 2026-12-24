@@ -2,64 +2,64 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Zbudować DocsReview: lokalne narzędzie uruchamiane jedną komendą, w którym recenzent ogląda pliki `.md` jako surowy tekst i render obok siebie, komentuje linie, kopiuje output dla agenta, a po poprawkach widzi zmiany z bieżącej rundy.
+**Goal:** Build DocsReview: a local tool started with a single command, in which a reviewer views `.md` files as raw text and rendered output side by side, comments on lines, copies the output for an agent, and after fixes sees the changes from the current round.
 
-**Architecture:** Jedna paczka npm w TypeScripcie. Serwer Node (Hono) nasłuchuje na `127.0.0.1`, skanuje katalog roboczy, czyta pliki, obserwuje zmiany i trzyma stan review w `~/.docsreview/`; nie cache'uje stanu w pamięci. Logika domenowa (mapowanie linii, cechy wyliczane, output, przekazanie) leży w `src/core` jako czyste funkcje. Frontend Vue 3 jest budowany przez Vite do statycznych plików serwowanych przez ten sam serwer i odświeża się po zdarzeniach SSE.
+**Architecture:** A single npm package in TypeScript. A Node server (Hono) listens on `127.0.0.1`, scans the working directory (`root`), reads files, watches for changes and keeps review state in `~/.docsreview/`; it does not cache state in memory. Domain logic (line mapping, derived properties, output, handoff) lives in `src/core` as pure functions. The Vue 3 frontend is built by Vite into static files served by the same server and refreshes on SSE events.
 
 **Tech Stack:** Node ≥ 20.19, TypeScript 6, Hono + @hono/node-server, chokidar, ignore, diff, open, Vue 3, Vite 8, markdown-it 15, Vitest 5, Playwright.
 
-**Spec:** `docs/superpowers/specs/2026-10-01-docsreview-design.md`. Słownik pojęć: `CONTEXT.md`. Decyzja o rundach: `docs/adr/0001-runda-wyznaczana-przekazaniem.md`.
+**Spec:** `docs/superpowers/specs/2026-10-01-docsreview-design.md`. Glossary: `CONTEXT.md`. Decision on rounds: `docs/adr/0001-round-defined-by-handoff.md`.
 
 ## Global Constraints
 
-- Paczka wymaga Node `>=20.19.0` (spec mówi „Node 20 lub nowszy”; chokidar 5 i Vite 8 wymagają co najmniej 20.19). Praca nad projektem wymaga Node 22.12 lub nowszego, bo tego wymaga Vitest 5.
-- TypeScript jest przypięty do `^6.0.3`. `vue-tsc` 3.3 nie działa z TypeScript 7, więc nie podnoś wersji.
-- Zależności są dokładnie te z `package.json` w Zadaniu 1. Bez Pinia, bez vue-router, bez biblioteki i18n, bez `@types/markdown-it` (markdown-it 15 ma własne typy).
-- Moduły ESM. Importy względne w `src/` i `tests/` mają rozszerzenie `.js` (np. `'./lines.js'`), także gdy plik źródłowy to `.ts`.
-- `src/core` nie importuje niczego z `src/server` ani `src/web` i nie dotyka dysku ani sieci.
-- Serwer nasłuchuje wyłącznie na `127.0.0.1`. Domyślny port to 4477; gdy jest zajęty, serwer bierze kolejny wolny.
-- Każde żądanie `/api/*` wymaga nagłówka `Authorization: Bearer <token>`. Wyjątkiem jest `/api/events`, które przyjmuje token w parametrze `token`. Brak lub błędny token daje 401.
-- Żądanie `/api/*` z hostem innym niż `127.0.0.1:<port>` lub `localhost:<port>` daje 403.
-- Recenzowane pliki są tylko do odczytu. Żaden kod nie zapisuje niczego w katalogu roboczym.
-- Stan leży w `~/.docsreview/` (w testach i trybie deweloperskim katalog nadpisuje zmienna `DOCSREVIEW_HOME`). Zapis `state.json` i `recent.json` jest atomowy: plik tymczasowy i zmiana nazwy.
-- Serwer nie trzyma stanu review w pamięci: każda operacja czyta `state.json` z dysku.
-- Do review należą tylko pliki z rozszerzeniem `.md` (bez rozróżniania wielkości liter). Katalogi `.git` i `node_modules` są pomijane zawsze. Dowiązania symboliczne nie są śledzone.
-- Ścieżki w API i w stanie są względne do katalogu roboczego, z separatorem `/`. Numery linii są liczone od 1.
-- Linie pliku: podział po `\n`, końcowe `\r` usuwane, końcowy znak nowej linii nie tworzy dodatkowej pustej linii.
-- markdown-it działa z `html: false`.
-- Format outputu jest dokładnie taki: `### {ścieżka}:{linia} > {treść}`, komentarze oddzielone jedną pustą linią, bez pustej linii na końcu, bez żadnych oznaczeń rundy.
-- Pliki powyżej 1 MB (1 048 576 bajtów) są pokazywane tylko w panelu RAW.
-- Interfejs jest po polsku. Wszystkie teksty interfejsu są w `src/web/strings.ts`. Komunikaty błędów API są po polsku w kodzie serwera.
-- Nazwy w interfejsie trzymają się `CONTEXT.md`: zakładka nazywa się „Komentarze” (nie „Review”), oznaczenia komentarza to „przekazany”, „linia zmieniona”, „do sprawdzenia”.
-- Identyfikatory w kodzie i nazwy testów są po angielsku.
+- The package requires Node `>=20.19.0` (the spec says "Node 20 or newer"; chokidar 5 and Vite 8 require at least 20.19). Working on the project requires Node 22.12 or newer, because Vitest 5 requires it.
+- TypeScript is pinned to `^6.0.3`. `vue-tsc` 3.3 does not work with TypeScript 7, so do not bump the version.
+- Dependencies are exactly those in `package.json` in Task 1. No Pinia, no vue-router, no i18n library, no `@types/markdown-it` (markdown-it 15 ships its own types).
+- ESM modules. Relative imports in `src/` and `tests/` have the `.js` extension (e.g. `'./lines.js'`), even when the source file is `.ts`.
+- `src/core` imports nothing from `src/server` or `src/web` and touches neither disk nor network.
+- The server listens only on `127.0.0.1`. The default port is 4477; when it is taken, the server picks the next free one.
+- Every `/api/*` request requires the header `Authorization: Bearer <token>`. The exception is `/api/events`, which accepts the token in the `token` parameter. A missing or wrong token gives 401.
+- An `/api/*` request with a host other than `127.0.0.1:<port>` or `localhost:<port>` gives 403.
+- Reviewed files are read-only. No code writes anything in the working directory.
+- State lives in `~/.docsreview/` (in tests and development mode the directory is overridden by the `DOCSREVIEW_HOME` variable). Writing `state.json` and `recent.json` is atomic: temporary file and rename.
+- The server does not keep review state in memory: every operation reads `state.json` from disk.
+- Only files with the `.md` extension (case-insensitive) belong to the review. The `.git` and `node_modules` directories are always skipped. Symbolic links are not followed.
+- Paths in the API and in the state are relative to the working directory, with the `/` separator. Line numbers are counted from 1.
+- File lines: split on `\n`, trailing `\r` removed, a trailing newline does not create an extra blank line.
+- markdown-it runs with `html: false`.
+- The output format is exactly this: `### {path}:{line} > {text}`, comments separated by a single blank line, no blank line at the end, no round markers of any kind.
+- Files over 1 MB (1,048,576 bytes) are shown only in the RAW pane.
+- The interface is in English. All interface texts are in `src/web/strings.ts`. API error messages are in English in the server code.
+- Names in the interface follow `CONTEXT.md`: the tab is called "Comments" (not "Review"), the comment markers are "handed off", "line changed", "Needs check".
+- Identifiers in code and test names are in English.
 
 ## Review Focus
 
-Pięć sytuacji, o których spec milczy albo które łatwo przeoczyć, a które najpewniej trafią na użytkownika. Każda ma test w zadaniu, które jest właścicielem kodu.
+Five situations that the spec is silent about or that are easy to miss, and that are most likely to hit the user. Each has a test in the task that owns the code.
 
-1. **Recenzent pisze komentarz, a agent w tym samym czasie zmienia pliki.** Wpisany tekst nie może zniknąć, a zapis na zmienionym pliku ma poprosić o sprawdzenie linii zamiast przypiąć komentarz w złym miejscu. Testy: Zadanie 6 (`answers 409 when the file changed after it was displayed`), Zadanie 10 (`a draft is not lost when files change while typing`, `saving a comment on a file that just changed asks to check the line`).
-2. **Nazwa pliku ze spacjami, polskimi znakami lub `#`** (np. `docs/Plan wdrożenia #2.md`). Plik ma dać się znaleźć, otworzyć, skomentować i przetrwać odświeżenie strony. Testy: Zadanie 5, Zadanie 6, Zadanie 7, Zadanie 9 (`round-trips a file name…`), Zadanie 10 (`a file name with spaces…`).
-3. **Plik znika między wyświetleniem a akcją** (agent go usunął lub przeniósł). Oczekiwane: czytelny komunikat, komentarze zostają, nic się nie wywraca. Testy: Zadanie 6 (`answers 404 when the file was deleted after it was displayed`, `keeps comments of a deleted file…`, `reactivates the comments when the file comes back`), Zadanie 10 (koniec testu `a file name with spaces…`).
-4. **Powtarzające się i puste linie.** Komentarz do jednej z kilku identycznych linii ma zostać przy swojej kopii, gdy wyżej pojawią się inne linie. Testy: Zadanie 1 (`stays on its own copy of a duplicated line…`, `keeps a comment on a blank line…`).
-5. **Katalog roboczy sam jest ignorowany przez repozytorium nadrzędne** (np. uruchomienie w `.superpowers/`). Drzewo jest wtedy domyślnie puste, więc pusty stan musi wskazać przełącznik „Pokaż ignorowane”, a po jego włączeniu pliki mają być od razu widoczne. Testy: Zadanie 5 (`shows nothing by default when the root itself is ignored…`), Zadanie 10 (`tests/e2e/ignored.spec.ts`).
+1. **The reviewer is writing a comment while the agent changes files at the same time.** The typed text must not disappear, and saving on a changed file must ask to check the line instead of anchoring the comment in the wrong place. Tests: Task 6 (`answers 409 when the file changed after it was displayed`), Task 10 (`a draft is not lost when files change while typing`, `saving a comment on a file that just changed asks to check the line`).
+2. **A file name with spaces, non-ASCII characters or `#`** (e.g. `docs/Rollout plan café #2.md`). The file must be findable, openable, commentable and survive a page refresh. Tests: Task 5, Task 6, Task 7, Task 9 (`round-trips a file name…`), Task 10 (`a file name with spaces…`).
+3. **A file disappears between display and action** (the agent deleted or moved it). Expected: a readable message, comments stay, nothing breaks. Tests: Task 6 (`answers 404 when the file was deleted after it was displayed`, `keeps comments of a deleted file…`, `reactivates the comments when the file comes back`), Task 10 (the end of the test `a file name with spaces…`).
+4. **Repeated and blank lines.** A comment on one of several identical lines must stay with its own copy when other lines appear above it. Tests: Task 1 (`stays on its own copy of a duplicated line…`, `keeps a comment on a blank line…`).
+5. **The working directory is itself ignored by the parent repository** (e.g. running in `.superpowers/`). The tree is then empty by default, so the empty state must point to the "Show ignored" toggle, and after enabling it the files must be visible immediately. Tests: Task 5 (`shows nothing by default when the root itself is ignored…`), Task 10 (`tests/e2e/ignored.spec.ts`).
 
-## Doprecyzowania względem specu
+## Clarifications to the spec
 
-Spec opisuje zachowanie; poniższe decyzje zapadły przy pisaniu planu i nie zmieniają uzgodnionego zachowania, poza trzema pierwszymi punktami, które są widoczne dla użytkownika.
+The spec describes behavior; the decisions below were made while writing the plan and do not change the agreed behavior, except for the first three points, which are visible to the user.
 
-- **Obrazy nie są renderowane.** `![alt](url)` zostaje w RENDER jako tekst. Serwer i tak nie serwuje plików innych niż `.md`, a obrazy zdalne wysyłałyby żądania na zewnątrz.
-- **Linki otwierają się w nowej karcie** z `rel="noopener noreferrer"`, a strona ma `<meta name="referrer" content="no-referrer">`, bo adres zawiera token.
-- **Zwijanie ignorowanych katalogów:** katalog ignorowany jest domyślnie zwinięty tylko wtedy, gdy nie ma w nim otwartych komentarzy i gdy w drzewie są też pliki nieignorowane. Bez tego plik z komentarzem albo cały ignorowany katalog roboczy byłby schowany.
-- **Struktura plików jest drobniejsza niż w specu.** Doszły: `core/derive.ts`, `server/errors.ts`, `server/files.ts`, `server/review.ts`, `server/events.ts`, `server/start.ts`, `server/args.ts`, `web/state.ts`, `web/lib/blocks.ts`, `web/lib/tree.ts`, `web/lib/route.ts` oraz komponenty `FilesView`, `FileTreeNode`, `CommentCard` (zamiast `CommentThread`), `CommentBadges`, `CommentActions`, `CommentRow`.
-- **Zmienne środowiskowe** `DOCSREVIEW_HOME` (katalog stanu) i `DOCSREVIEW_TOKEN` (stały token) służą testom i trybowi deweloperskiemu.
-- **Katalog stanu jest pomijany przez skaner i obserwatora**, gdy leży wewnątrz katalogu roboczego (np. przy uruchomieniu w katalogu domowym), bo migawki mają rozszerzenie `.md`.
-- **Adres URL** przechowuje w hashu zakładkę i wybrany plik (`#tab=files&file=…`).
-- **`POST /api/comments`** odpowiada `201 { id }`. Pozostałe zapisy odpowiadają `{ ok: true }`.
-- **Pusty plik** ma w RAW jeden pusty wiersz bez przycisku „+”; komentarz można dodać tylko do istniejącej linii.
-- **Przejściowy błąd odczytu pliku** (inny niż 404) nie czyści widoku, tylko pokazuje komunikat.
-- **Pliki statyczne** serwuje własna obsługa w `app.ts`, a nie `serveStatic`, żeby katalog mógł być ścieżką bezwzględną.
+- **Images are not rendered.** `![alt](url)` stays in RENDER as text. The server does not serve non-`.md` files anyway, and remote images would send requests outside.
+- **Links open in a new tab** with `rel="noopener noreferrer"`, and the page has `<meta name="referrer" content="no-referrer">`, because the address contains the token.
+- **Collapsing ignored directories:** an ignored directory is collapsed by default only when it has no open comments and when the tree also contains non-ignored files. Without this, a file with a comment or the whole ignored working directory would be hidden.
+- **The file structure is finer-grained than in the spec.** Added: `core/derive.ts`, `server/errors.ts`, `server/files.ts`, `server/review.ts`, `server/events.ts`, `server/start.ts`, `server/args.ts`, `web/state.ts`, `web/lib/blocks.ts`, `web/lib/tree.ts`, `web/lib/route.ts` and the components `FilesView`, `FileTreeNode`, `CommentCard` (instead of `CommentThread`), `CommentBadges`, `CommentActions`, `CommentRow`.
+- **Environment variables** `DOCSREVIEW_HOME` (state directory) and `DOCSREVIEW_TOKEN` (fixed token) serve tests and development mode.
+- **The state directory is skipped by the scanner and the watcher** when it lies inside the working directory (e.g. when started in the home directory), because snapshots have the `.md` extension.
+- **The URL** keeps the tab and the selected file in the hash (`#tab=files&file=…`).
+- **`POST /api/comments`** answers `201 { id }`. The other writes answer `{ ok: true }`.
+- **An empty file** has one blank row in RAW with no "+" button; a comment can be added only to an existing line.
+- **A transient file read error** (other than 404) does not clear the view, it only shows a message.
+- **Static files** are served by custom handling in `app.ts`, not `serveStatic`, so that the directory can be an absolute path.
 
-## Struktura plików
+## File structure
 
 ```
 package.json, tsconfig.json, tsconfig.server.json
@@ -67,32 +67,32 @@ vitest.config.ts, vite.config.ts, playwright.config.ts
 README.md
 src/
   core/
-    types.ts       typy stanu, widoków i odpowiedzi API
-    lines.ts       podział treści na linie
-    anchors.ts     mapowanie linii między dwiema wersjami pliku, zmienione linie
-    derive.ts      cechy wyliczane komentarza i status pliku w rundzie
-    output.ts      tekst outputu
-    handoff.ts     przekazanie: przepięcie kotwic i nowy punkt odniesienia
+    types.ts       types for state, views and API responses
+    lines.ts       splitting content into lines
+    anchors.ts     mapping lines between two versions of a file, changed lines
+    derive.ts      derived comment properties and file status in the round
+    output.ts      output text
+    handoff.ts     handoff: re-anchoring and the new reference point
   server/
-    errors.ts      HttpError i rozpoznawanie błędów systemu plików
-    store.ts       state.json, recent.json, kolejka zapisów
-    snapshots.ts   migawki plików i ich sprzątanie
-    ignore.ts      reguły z plików .gitignore
-    scanner.ts     wyszukiwanie plików .md
-    files.ts       bezpieczny odczyt pliku, lista katalogów
-    review.ts      operacje na review: widoki, komentarze, przekazanie
-    events.ts      rozgłaszanie zdarzeń do strumieni SSE
-    security.ts    token i kontrola hosta
-    app.ts         trasy HTTP, SSE, pliki statyczne
-    watcher.ts     obserwowanie katalogu roboczego i pliku stanu
-    start.ts       uruchomienie serwera, wybór portu, zmiana katalogu
-    args.ts        argumenty wiersza poleceń
-    cli.ts         punkt wejścia `docsreview`
+    errors.ts      HttpError and recognizing filesystem errors
+    store.ts       state.json, recent.json, write queue
+    snapshots.ts   file snapshots and their cleanup
+    ignore.ts      rules from .gitignore files
+    scanner.ts     finding .md files
+    files.ts       safe file reading, directory listing
+    review.ts      review operations: views, comments, handoff
+    events.ts      broadcasting events to SSE streams
+    security.ts    token and host check
+    app.ts         HTTP routes, SSE, static files
+    watcher.ts     watching the working directory and the state file
+    start.ts       starting the server, choosing the port, changing the directory
+    args.ts        command-line arguments
+    cli.ts         `docsreview` entry point
   web/
     index.html, main.ts, style.css, App.vue
-    strings.ts     teksty interfejsu
-    api.ts         klient REST i SSE
-    state.ts       stan aplikacji i akcje
+    strings.ts     interface texts
+    api.ts         REST and SSE client
+    state.ts       application state and actions
     lib/
       frontmatter.ts, render.ts, blocks.ts, tree.ts, route.ts, scrollSync.ts
     components/
@@ -107,16 +107,16 @@ tests/
   e2e/       prepare.mjs, comments.spec.ts, ignored.spec.ts, round.spec.ts
 ```
 
-## Jak czytać zadania
+## How to read the tasks
 
-- Każdy blok kodu to pełna treść pliku. Wklej ją bez zmian.
-- Polecenia uruchamiaj w katalogu głównym repozytorium.
-- Kolejność zadań jest obowiązkowa: każde korzysta z plików utworzonych wcześniej.
-- Cały kod z tego planu został zbudowany i uruchomiony poza repozytorium: 163 testy Vitest i 7 testów Playwright przechodzą na Node 24 z wersjami bibliotek z Zadania 1.
+- Every code block is the full content of a file. Paste it unchanged.
+- Run commands in the repository root.
+- The order of tasks is mandatory: each one uses files created earlier.
+- All the code in this plan was built and run outside the repository: 163 Vitest tests and 7 Playwright tests pass on Node 24 with the library versions from Task 1.
 
 ---
 
-### Task 1: Szkielet projektu i mapowanie linii
+### Task 1: Project skeleton and line mapping
 
 **Files:**
 - Create: `package.json`
@@ -129,21 +129,21 @@ tests/
 - Test: `tests/core/anchors.test.ts`
 
 **Interfaces:**
-- Consumes: nic.
+- Consumes: nothing.
 - Produces:
-  - `splitLines(content: string): string[]` z `src/core/lines.ts`
-  - `interface LinePosition { currentLine: number; lineChanged: boolean }` z `src/core/anchors.ts`
+  - `splitLines(content: string): string[]` from `src/core/lines.ts`
+  - `interface LinePosition { currentLine: number; lineChanged: boolean }` from `src/core/anchors.ts`
   - `mapLine(oldLines: string[], newLines: string[], oldLine: number): LinePosition`
   - `changedLines(oldLines: string[], newLines: string[]): number[]`
-  - skrypty npm: `test`, `typecheck`, `build`, `test:e2e`, `dev:server`, `dev:web`
+  - npm scripts: `test`, `typecheck`, `build`, `test:e2e`, `dev:server`, `dev:web`
 
-- [ ] **Step 1: Utwórz `package.json`**
+- [ ] **Step 1: Create `package.json`**
 
 ````json
 {
   "name": "docsreview",
   "version": "0.1.0",
-  "description": "Lokalne narzędzie do review plików Markdown pisanych dla agentów AI i przez agentów",
+  "description": "Local tool for reviewing Markdown files written for and by AI agents",
   "type": "module",
   "bin": {
     "docsreview": "dist/server/cli.js"
@@ -185,7 +185,7 @@ tests/
 }
 ````
 
-- [ ] **Step 2: Utwórz `tsconfig.json`** (edytor, testy i frontend; bez emisji)
+- [ ] **Step 2: Create `tsconfig.json`** (editor, tests and frontend; no emit)
 
 ````json
 {
@@ -204,7 +204,7 @@ tests/
 }
 ````
 
-- [ ] **Step 3: Utwórz `tsconfig.server.json`** (kompilacja `src/core` i `src/server` do `dist/`)
+- [ ] **Step 3: Create `tsconfig.server.json`** (compiles `src/core` and `src/server` to `dist/`)
 
 ````json
 {
@@ -224,7 +224,7 @@ tests/
 }
 ````
 
-- [ ] **Step 4: Utwórz `vitest.config.ts`**
+- [ ] **Step 4: Create `vitest.config.ts`**
 
 ````ts
 import { defineConfig } from 'vitest/config';
@@ -234,7 +234,7 @@ export default defineConfig({
 });
 ````
 
-- [ ] **Step 5: Zastąp treść `.gitignore`**
+- [ ] **Step 5: Replace the content of `.gitignore`**
 
 ````text
 .superpowers/
@@ -245,14 +245,14 @@ test-results/
 playwright-report/
 ````
 
-- [ ] **Step 6: Zainstaluj zależności**
+- [ ] **Step 6: Install dependencies**
 
 Run: `npm install`
-Expected: instalacja kończy się bez błędów i powstaje `package-lock.json`.
+Expected: installation finishes without errors and `package-lock.json` is created.
 
-- [ ] **Step 7: Napisz test, który nie przechodzi**
+- [ ] **Step 7: Write a failing test**
 
-Utwórz `tests/core/anchors.test.ts`:
+Create `tests/core/anchors.test.ts`:
 
 ````ts
 import { describe, expect, it } from 'vitest';
@@ -352,12 +352,12 @@ describe('changedLines', () => {
 });
 ````
 
-- [ ] **Step 8: Uruchom test i sprawdź, że nie przechodzi**
+- [ ] **Step 8: Run the test and check that it fails**
 
 Run: `npx vitest run tests/core/anchors.test.ts`
-Expected: FAIL, bo nie da się zaimportować `../../src/core/anchors.js` (plik jeszcze nie istnieje).
+Expected: FAIL, because `../../src/core/anchors.js` cannot be imported (the file does not exist yet).
 
-- [ ] **Step 9: Utwórz `src/core/lines.ts`**
+- [ ] **Step 9: Create `src/core/lines.ts`**
 
 ````ts
 export function splitLines(content: string): string[] {
@@ -368,9 +368,9 @@ export function splitLines(content: string): string[] {
 }
 ````
 
-- [ ] **Step 10: Utwórz `src/core/anchors.ts`**
+- [ ] **Step 10: Create `src/core/anchors.ts`**
 
-`diffArrays` zwraca listę fragmentów `{ value, added, removed }`. Kolejne fragmenty usunięte i dodane tworzą jedną grupę zmian; reguły dla linii w takiej grupie są w punkcie 6.3 specu.
+`diffArrays` returns a list of chunks `{ value, added, removed }`. Consecutive removed and added chunks form one change group; the rules for lines in such a group are in section 6.3 of the spec.
 
 ````ts
 import { diffArrays } from 'diff';
@@ -432,15 +432,15 @@ export function changedLines(oldLines: string[], newLines: string[]): number[] {
 }
 ````
 
-- [ ] **Step 11: Uruchom test i sprawdź, że przechodzi**
+- [ ] **Step 11: Run the test and check that it passes**
 
 Run: `npx vitest run tests/core/anchors.test.ts`
-Expected: PASS, 20 testów.
+Expected: PASS, 20 tests.
 
-- [ ] **Step 12: Sprawdź typy**
+- [ ] **Step 12: Check types**
 
 Run: `npm run typecheck`
-Expected: brak błędów.
+Expected: no errors.
 
 - [ ] **Step 13: Commit**
 
@@ -451,7 +451,7 @@ git commit -m "feat: scaffold project and add line mapping"
 
 ---
 
-### Task 2: Typy, cechy wyliczane i output
+### Task 2: Types, derived properties and output
 
 **Files:**
 - Create: `src/core/types.ts`
@@ -462,19 +462,19 @@ git commit -m "feat: scaffold project and add line mapping"
 - Test: `tests/core/output.test.ts`
 
 **Interfaces:**
-- Consumes: `mapLine`, `LinePosition` z `src/core/anchors.ts`.
+- Consumes: `mapLine`, `LinePosition` from `src/core/anchors.ts`.
 - Produces:
-  - typy z `src/core/types.ts`: `CommentStatus`, `RoundStatus`, `Anchor`, `Comment`, `Handoff`, `ReviewState`, `CurrentFile`, `CommentView`, `FileEntry`, `FileView`, `CommentsResponse`, `SessionInfo`, `DirListing`, `ServerEvent`
+  - types from `src/core/types.ts`: `CommentStatus`, `RoundStatus`, `Anchor`, `Comment`, `Handoff`, `ReviewState`, `CurrentFile`, `CommentView`, `FileEntry`, `FileView`, `CommentsResponse`, `SessionInfo`, `DirListing`, `ServerEvent`
   - `resolvePosition(comment: Comment, current: CurrentFile | null, snapshotLines: string[] | null): LinePosition`
   - `deriveCommentView(comment: Comment, handoff: Handoff | null, current: CurrentFile | null, snapshotLines: string[] | null): CommentView`
   - `deriveRoundStatus(path: string, currentHash: string, ignored: boolean, handoff: Handoff | null): RoundStatus`
-  - `compareViews(a: CommentView, b: CommentView): number` (ścieżka, linia, data utworzenia)
+  - `compareViews(a: CommentView, b: CommentView): number` (path, line, creation time)
   - `buildOutput(comments: CommentView[]): string`
-  - pomocnicy testów: `makeComment(overrides?: Partial<Comment>): Comment`, `makeView(overrides?: Partial<CommentView>): CommentView`
+  - test helpers: `makeComment(overrides?: Partial<Comment>): Comment`, `makeView(overrides?: Partial<CommentView>): CommentView`
 
-- [ ] **Step 1: Utwórz `src/core/types.ts`**
+- [ ] **Step 1: Create `src/core/types.ts`**
 
-`Comment`, `Handoff` i `ReviewState` to kształt `state.json` (punkt 6.2 specu). `CommentView`, `FileEntry`, `FileView`, `CommentsResponse`, `SessionInfo` i `DirListing` to odpowiedzi API (punkt 4 specu).
+`Comment`, `Handoff` and `ReviewState` are the shape of `state.json` (spec section 6.2). `CommentView`, `FileEntry`, `FileView`, `CommentsResponse`, `SessionInfo` and `DirListing` are API responses (spec section 4).
 
 ````ts
 export type CommentStatus = 'open' | 'resolved';
@@ -571,7 +571,7 @@ export interface DirListing {
 export type ServerEvent = { type: 'files-changed'; paths: string[] } | { type: 'review-changed' };
 ````
 
-- [ ] **Step 2: Utwórz `tests/helpers/factories.ts`**
+- [ ] **Step 2: Create `tests/helpers/factories.ts`**
 
 ````ts
 import type { Comment, CommentView } from '../../src/core/types.js';
@@ -580,7 +580,7 @@ export function makeComment(overrides: Partial<Comment> = {}): Comment {
   return {
     id: 'c1',
     file: 'docs/a.md',
-    text: 'uzasadnij wybór',
+    text: 'justify the choice',
     status: 'open',
     createdAt: '2026-10-01T10:00:00.000Z',
     resolvedAt: null,
@@ -595,7 +595,7 @@ export function makeView(overrides: Partial<CommentView> = {}): CommentView {
   return {
     id: 'c1',
     file: 'docs/a.md',
-    text: 'uzasadnij wybór',
+    text: 'justify the choice',
     status: 'open',
     createdAt: '2026-10-01T10:00:00.000Z',
     resolvedAt: null,
@@ -610,9 +610,9 @@ export function makeView(overrides: Partial<CommentView> = {}): CommentView {
 }
 ````
 
-- [ ] **Step 3: Napisz testy, które nie przechodzą**
+- [ ] **Step 3: Write failing tests**
 
-Utwórz `tests/core/derive.test.ts`:
+Create `tests/core/derive.test.ts`:
 
 ````ts
 import { describe, expect, it } from 'vitest';
@@ -701,7 +701,7 @@ describe('deriveRoundStatus', () => {
 });
 ````
 
-Utwórz `tests/core/output.test.ts`:
+Create `tests/core/output.test.ts`:
 
 ````ts
 import { describe, expect, it } from 'vitest';
@@ -714,17 +714,17 @@ describe('buildOutput', () => {
   });
 
   it('formats one comment as "### path:line > text"', () => {
-    expect(buildOutput([makeView({ file: 'docs/a.md', currentLine: 8, text: 'uzasadnij wybór' })])).toBe(
-      '### docs/a.md:8 > uzasadnij wybór',
+    expect(buildOutput([makeView({ file: 'docs/a.md', currentLine: 8, text: 'justify the choice' })])).toBe(
+      '### docs/a.md:8 > justify the choice',
     );
   });
 
   it('separates comments with one blank line and adds no trailing newline', () => {
     const output = buildOutput([
-      makeView({ id: '1', file: 'a.md', currentLine: 1, text: 'pierwszy' }),
-      makeView({ id: '2', file: 'a.md', currentLine: 5, text: 'drugi' }),
+      makeView({ id: '1', file: 'a.md', currentLine: 1, text: 'first' }),
+      makeView({ id: '2', file: 'a.md', currentLine: 5, text: 'second' }),
     ]);
-    expect(output).toBe('### a.md:1 > pierwszy\n\n### a.md:5 > drugi');
+    expect(output).toBe('### a.md:1 > first\n\n### a.md:5 > second');
   });
 
   it('sorts by path, then line, then creation time', () => {
@@ -745,18 +745,18 @@ describe('buildOutput', () => {
   });
 
   it('keeps the following lines of a multi-line comment unchanged', () => {
-    expect(buildOutput([makeView({ file: 'a.md', currentLine: 3, text: 'pierwsza linia\ndruga linia' })])).toBe(
-      '### a.md:3 > pierwsza linia\ndruga linia',
+    expect(buildOutput([makeView({ file: 'a.md', currentLine: 3, text: 'first line\nsecond line' })])).toBe(
+      '### a.md:3 > first line\nsecond line',
     );
   });
 
   it('leaves out resolved comments and comments on missing files', () => {
     const output = buildOutput([
-      makeView({ id: '1', file: 'a.md', text: 'otwarty' }),
-      makeView({ id: '2', file: 'a.md', text: 'rozwiązany', status: 'resolved' }),
-      makeView({ id: '3', file: 'gone.md', text: 'bez pliku', fileMissing: true }),
+      makeView({ id: '1', file: 'a.md', text: 'open' }),
+      makeView({ id: '2', file: 'a.md', text: 'resolved text', status: 'resolved' }),
+      makeView({ id: '3', file: 'gone.md', text: 'no file', fileMissing: true }),
     ]);
-    expect(output).toBe('### a.md:2 > otwarty');
+    expect(output).toBe('### a.md:2 > open');
   });
 
   it('does not reorder the array it was given', () => {
@@ -767,14 +767,14 @@ describe('buildOutput', () => {
 });
 ````
 
-- [ ] **Step 4: Uruchom testy i sprawdź, że nie przechodzą**
+- [ ] **Step 4: Run the tests and check that they fail**
 
 Run: `npx vitest run tests/core/derive.test.ts tests/core/output.test.ts`
-Expected: FAIL, bo nie da się zaimportować `derive.js` i `output.js`.
+Expected: FAIL, because `derive.js` and `output.js` cannot be imported.
 
-- [ ] **Step 5: Utwórz `src/core/derive.ts`**
+- [ ] **Step 5: Create `src/core/derive.ts`**
 
-Definicje cech są w tabeli „Cechy wyliczane” w punkcie 6.2 specu, a `roundStatus` w punkcie 6.4. `Object.hasOwn` chroni przed nazwami plików, które pokrywają się z polami prototypu obiektu.
+The property definitions are in the "Derived properties" table in spec section 6.2, and `roundStatus` in section 6.4. `Object.hasOwn` protects against file names that coincide with object prototype members.
 
 ````ts
 import { mapLine, type LinePosition } from './anchors.js';
@@ -839,7 +839,7 @@ export function compareViews(a: CommentView, b: CommentView): number {
 }
 ````
 
-- [ ] **Step 6: Utwórz `src/core/output.ts`**
+- [ ] **Step 6: Create `src/core/output.ts`**
 
 ````ts
 import { compareViews } from './derive.js';
@@ -854,15 +854,15 @@ export function buildOutput(comments: CommentView[]): string {
 }
 ````
 
-- [ ] **Step 7: Uruchom testy i sprawdź, że przechodzą**
+- [ ] **Step 7: Run the tests and check that they pass**
 
 Run: `npx vitest run tests/core`
-Expected: PASS, 40 testów w 3 plikach.
+Expected: PASS, 40 tests in 3 files.
 
-- [ ] **Step 8: Sprawdź typy**
+- [ ] **Step 8: Check types**
 
 Run: `npm run typecheck`
-Expected: brak błędów.
+Expected: no errors.
 
 - [ ] **Step 9: Commit**
 
@@ -873,23 +873,23 @@ git commit -m "feat: add domain types, derived comment state and output"
 
 ---
 
-### Task 3: Przekazanie
+### Task 3: Handoff
 
 **Files:**
 - Create: `src/core/handoff.ts`
 - Test: `tests/core/handoff.test.ts`
 
 **Interfaces:**
-- Consumes: `resolvePosition` z `src/core/derive.ts`; `CurrentFile`, `ReviewState` z `src/core/types.ts`; `makeComment` z `tests/helpers/factories.ts`.
+- Consumes: `resolvePosition` from `src/core/derive.ts`; `CurrentFile`, `ReviewState` from `src/core/types.ts`; `makeComment` from `tests/helpers/factories.ts`.
 - Produces: `performHandoff(state: ReviewState, files: Map<string, CurrentFile>, snapshots: Map<string, string[] | null>, at: string): ReviewState`
-  - `files`: obecna treść wszystkich widocznych plików, klucz to ścieżka względna.
-  - `snapshots`: linie migawek wskazywanych przez kotwice otwartych komentarzy, klucz to hash migawki; `null` oznacza brak migawki na dysku.
-  - `at`: czas przekazania w formacie ISO.
-  - Funkcja nie modyfikuje argumentu `state`.
+  - `files`: the current content of all visible files, keyed by relative path.
+  - `snapshots`: lines of the snapshots referenced by the anchors of open comments, keyed by snapshot hash; `null` means the snapshot is missing on disk.
+  - `at`: handoff time in ISO format.
+  - The function does not modify the `state` argument.
 
-- [ ] **Step 1: Napisz test, który nie przechodzi**
+- [ ] **Step 1: Write a failing test**
 
-Utwórz `tests/core/handoff.test.ts`:
+Create `tests/core/handoff.test.ts`:
 
 ````ts
 import { describe, expect, it } from 'vitest';
@@ -969,14 +969,14 @@ describe('performHandoff', () => {
 });
 ````
 
-- [ ] **Step 2: Uruchom test i sprawdź, że nie przechodzi**
+- [ ] **Step 2: Run the test and check that it fails**
 
 Run: `npx vitest run tests/core/handoff.test.ts`
-Expected: FAIL, bo nie da się zaimportować `../../src/core/handoff.js`.
+Expected: FAIL, because `../../src/core/handoff.js` cannot be imported.
 
-- [ ] **Step 3: Utwórz `src/core/handoff.ts`**
+- [ ] **Step 3: Create `src/core/handoff.ts`**
 
-To kroki 2 i 3 z punktu 6.5 specu: każdy otwarty komentarz do istniejącego pliku dostaje nową kotwicę z aktualną linią i jej treścią, a `handoff` zapamiętuje hash każdego widocznego pliku.
+These are steps 2 and 3 of spec section 6.5: every open comment on an existing file gets a new anchor with the current line and its text, and `handoff` records the hash of every visible file.
 
 ````ts
 import { resolvePosition } from './derive.js';
@@ -1014,10 +1014,10 @@ export function performHandoff(
 }
 ````
 
-- [ ] **Step 4: Uruchom test i sprawdź, że przechodzi**
+- [ ] **Step 4: Run the test and check that it passes**
 
 Run: `npx vitest run tests/core/handoff.test.ts`
-Expected: PASS, 7 testów.
+Expected: PASS, 7 tests.
 
 - [ ] **Step 5: Commit**
 
@@ -1028,7 +1028,7 @@ git commit -m "feat: add handoff that re-anchors open comments"
 
 ---
 
-### Task 4: Zapis stanu i migawki
+### Task 4: State store and snapshots
 
 **Files:**
 - Create: `src/server/errors.ts`
@@ -1038,25 +1038,25 @@ git commit -m "feat: add handoff that re-anchors open comments"
 - Test: `tests/server/store.test.ts`
 
 **Interfaces:**
-- Consumes: `ReviewState` z `src/core/types.ts`; `makeComment` z `tests/helpers/factories.ts`.
+- Consumes: `ReviewState` from `src/core/types.ts`; `makeComment` from `tests/helpers/factories.ts`.
 - Produces:
   - `class HttpError extends Error { status: number }`, konstruktor `new HttpError(status, message)`
-  - `errorCode(error: unknown): string | undefined`, `isNotFound(error: unknown): boolean` (kody `ENOENT`, `ENOTDIR`, `EISDIR`)
-  - `homeDir(): string` (`DOCSREVIEW_HOME` albo `~/.docsreview`)
+  - `errorCode(error: unknown): string | undefined`, `isNotFound(error: unknown): boolean` (codes `ENOENT`, `ENOTDIR`, `EISDIR`)
+  - `homeDir(): string` (`DOCSREVIEW_HOME` or `~/.docsreview`)
   - `reviewDir(root: string): string`, `stateFile(root: string): string`
   - `emptyState(root: string): ReviewState`
   - `loadState(root: string): Promise<ReviewState>`
   - `getWarning(root: string): string | null`
   - `saveState(state: ReviewState): Promise<void>`
-  - `updateState(root: string, mutate: (state: ReviewState) => ReviewState | Promise<ReviewState>): Promise<ReviewState>` (odczyt, zmiana i zapis w kolejce na katalog roboczy)
+  - `updateState(root: string, mutate: (state: ReviewState) => ReviewState | Promise<ReviewState>): Promise<ReviewState>` (read, change and write, queued per working directory)
   - `loadRecent(): Promise<string[]>`, `touchRecent(root: string): Promise<void>`
   - `hashContent(content: string): string` (sha256, hex)
-  - `saveSnapshot(root: string, content: string): Promise<string>` (zwraca hash)
+  - `saveSnapshot(root: string, content: string): Promise<string>` (returns the hash)
   - `readSnapshot(root: string, hash: string): Promise<string | null>`
   - `collectGarbage(root: string, state: ReviewState): Promise<void>`
-  - pomocnik testów: `makeWorkspace(): Promise<Workspace>` z polami `root`, `home` i metodami `write(relPath, content)`, `remove(relPath)`, `cleanup()`; ustawia `DOCSREVIEW_HOME`
+  - test helper: `makeWorkspace(): Promise<Workspace>` with fields `root`, `home` and methods `write(relPath, content)`, `remove(relPath)`, `cleanup()`; sets `DOCSREVIEW_HOME`
 
-- [ ] **Step 1: Utwórz `src/server/errors.ts`**
+- [ ] **Step 1: Create `src/server/errors.ts`**
 
 ````ts
 export class HttpError extends Error {
@@ -1083,9 +1083,9 @@ export function isNotFound(error: unknown): boolean {
 }
 ````
 
-- [ ] **Step 2: Utwórz `tests/helpers/tmp.ts`**
+- [ ] **Step 2: Create `tests/helpers/tmp.ts`**
 
-Każdy test serwera dostaje własny katalog roboczy i własny katalog stanu. `realpath` usuwa dowiązanie `/var` → `/private/var` na macOS, żeby ścieżki w testach były porównywalne.
+Each server test gets its own working directory and its own state directory. `realpath` removes the `/var` → `/private/var` symlink on macOS so that paths in tests are comparable.
 
 ````ts
 import fs from 'node:fs/promises';
@@ -1126,9 +1126,9 @@ export async function makeWorkspace(): Promise<Workspace> {
 }
 ````
 
-- [ ] **Step 3: Napisz test, który nie przechodzi**
+- [ ] **Step 3: Write a failing test**
 
-Utwórz `tests/server/store.test.ts`:
+Create `tests/server/store.test.ts`:
 
 ````ts
 import fs from 'node:fs/promises';
@@ -1258,9 +1258,9 @@ describe('recent directories', () => {
 
 describe('snapshots', () => {
   it('stores content under its hash and reads it back', async () => {
-    const hash = await saveSnapshot(ws.root, 'linia\n');
-    expect(hash).toBe(hashContent('linia\n'));
-    expect(await readSnapshot(ws.root, hash)).toBe('linia\n');
+    const hash = await saveSnapshot(ws.root, 'line\n');
+    expect(hash).toBe(hashContent('line\n'));
+    expect(await readSnapshot(ws.root, hash)).toBe('line\n');
   });
 
   it('returns null for a missing or malformed hash', async () => {
@@ -1284,14 +1284,14 @@ describe('snapshots', () => {
 });
 ````
 
-- [ ] **Step 4: Uruchom test i sprawdź, że nie przechodzi**
+- [ ] **Step 4: Run the test and check that it fails**
 
 Run: `npx vitest run tests/server/store.test.ts`
-Expected: FAIL, bo nie da się zaimportować `snapshots.js` i `store.js`.
+Expected: FAIL, because `snapshots.js` and `store.js` cannot be imported.
 
-- [ ] **Step 5: Utwórz `src/server/store.ts`**
+- [ ] **Step 5: Create `src/server/store.ts`**
 
-`updateState` ustawia operacje jednego procesu w kolejce i przy każdej czyta stan z dysku, więc zmiana zapisana przez inną instancję nie ginie. Uszkodzony plik stanu jest odkładany pod nazwą `state.json.broken-<data>`, a ostrzeżenie zostaje w pamięci procesu do pokazania w interfejsie.
+`updateState` queues the operations of one process and reads the state from disk each time, so a change written by another instance is not lost. A corrupt state file is set aside as `state.json.broken-<date>`, and the warning stays in process memory to be shown in the interface.
 
 ````ts
 import { createHash, randomUUID } from 'node:crypto';
@@ -1371,7 +1371,7 @@ export async function loadState(root: string): Promise<ReviewState> {
   }
   warnings.set(
     root,
-    `Plik stanu był uszkodzony i został odłożony jako ${path.basename(broken)}. Review zaczyna od pustego stanu.`,
+    `The state file was corrupt and was set aside as ${path.basename(broken)}. The review starts from an empty state.`,
   );
   return emptyState(root);
 }
@@ -1416,7 +1416,7 @@ export async function touchRecent(root: string): Promise<void> {
 }
 ````
 
-- [ ] **Step 6: Utwórz `src/server/snapshots.ts`**
+- [ ] **Step 6: Create `src/server/snapshots.ts`**
 
 ````ts
 import { createHash } from 'node:crypto';
@@ -1473,15 +1473,15 @@ export async function collectGarbage(root: string, state: ReviewState): Promise<
 }
 ````
 
-- [ ] **Step 7: Uruchom test i sprawdź, że przechodzi**
+- [ ] **Step 7: Run the test and check that it passes**
 
 Run: `npx vitest run tests/server/store.test.ts`
-Expected: PASS, 16 testów.
+Expected: PASS, 16 tests.
 
-- [ ] **Step 8: Sprawdź typy**
+- [ ] **Step 8: Check types**
 
 Run: `npm run typecheck`
-Expected: brak błędów.
+Expected: no errors.
 
 - [ ] **Step 9: Commit**
 
@@ -1492,7 +1492,7 @@ git commit -m "feat: add atomic review state store and snapshots"
 
 ---
 
-### Task 5: Skaner plików i reguły ignorowania
+### Task 5: File scanner and ignore rules
 
 **Files:**
 - Create: `src/server/ignore.ts`
@@ -1500,7 +1500,7 @@ git commit -m "feat: add atomic review state store and snapshots"
 - Test: `tests/server/scanner.test.ts`
 
 **Interfaces:**
-- Consumes: `homeDir` z `src/server/store.ts`; `makeWorkspace` z `tests/helpers/tmp.ts`.
+- Consumes: `homeDir` from `src/server/store.ts`; `makeWorkspace` from `tests/helpers/tmp.ts`.
 - Produces:
   - `interface IgnoreLayer { dir: string; rules: Ignore }`
   - `isAlwaysSkipped(name: string): boolean` (`.git`, `node_modules`)
@@ -1511,11 +1511,11 @@ git commit -m "feat: add atomic review state store and snapshots"
   - `interface ScannedFile { path: string; ignored: boolean }`
   - `interface ScanOptions { showIgnored: boolean; alwaysInclude: string[] }`
   - `isMarkdown(name: string): boolean`
-  - `scanFiles(root: string, options: ScanOptions): Promise<ScannedFile[]>` (posortowane po ścieżce)
+  - `scanFiles(root: string, options: ScanOptions): Promise<ScannedFile[]>` (sorted by path)
 
-- [ ] **Step 1: Napisz test, który nie przechodzi**
+- [ ] **Step 1: Write a failing test**
 
-Utwórz `tests/server/scanner.test.ts`:
+Create `tests/server/scanner.test.ts`:
 
 ````ts
 import fs from 'node:fs/promises';
@@ -1571,9 +1571,9 @@ describe('scanFiles', () => {
     expect(await paths()).toEqual(['real/a.md']);
   });
 
-  it('handles file names with spaces, Polish letters and a hash sign', async () => {
-    await ws.write('docs/Plan wdrożenia #2.md', 'x\n');
-    expect(await paths()).toEqual(['docs/Plan wdrożenia #2.md']);
+  it('handles file names with spaces, non-ASCII letters and a hash sign', async () => {
+    await ws.write('docs/Deployment plan #2.md', 'x\n');
+    expect(await paths()).toEqual(['docs/Deployment plan #2.md']);
   });
 
   it.skipIf(process.getuid?.() === 0)('skips a directory it cannot read instead of failing', async () => {
@@ -1688,14 +1688,14 @@ describe('isPathIgnored', () => {
 });
 ````
 
-- [ ] **Step 2: Uruchom test i sprawdź, że nie przechodzi**
+- [ ] **Step 2: Run the test and check that it fails**
 
 Run: `npx vitest run tests/server/scanner.test.ts`
-Expected: FAIL, bo nie da się zaimportować `ignore.js` i `scanner.js`.
+Expected: FAIL, because `ignore.js` and `scanner.js` cannot be imported.
 
-- [ ] **Step 3: Utwórz `src/server/ignore.ts`**
+- [ ] **Step 3: Create `src/server/ignore.ts`**
 
-Każdy plik `.gitignore` to jedna warstwa reguł przypisana do swojego katalogu. Warstwy są sprawdzane od najpłytszej do najgłębszej, a ostatnie trafienie wygrywa. Biblioteka `ignore` rzuca wyjątek dla ścieżek zaczynających się od `..` i dla pustej ścieżki, dlatego `isIgnoredBy` pomija warstwy, które nie są przodkami sprawdzanej ścieżki. Katalog trzeba testować ze ścieżką zakończoną `/`.
+Each `.gitignore` file is one layer of rules assigned to its directory. Layers are checked from the shallowest to the deepest, and the last match wins. The `ignore` library throws for paths that start with `..` and for an empty path, so `isIgnoredBy` skips layers that are not ancestors of the path being checked. A directory must be tested with a path ending in `/`.
 
 ````ts
 import fs from 'node:fs/promises';
@@ -1790,9 +1790,9 @@ export async function isPathIgnored(root: string, relPath: string): Promise<bool
 }
 ````
 
-- [ ] **Step 4: Utwórz `src/server/scanner.ts`**
+- [ ] **Step 4: Create `src/server/scanner.ts`**
 
-Przy wyłączonym `showIgnored` skaner nie wchodzi do ignorowanych katalogów. Pliki z `alwaysInclude` (te, które mają komentarze) są dołączane osobno i oznaczane jako ignorowane, bo zwykły skan ich nie znalazł.
+When `showIgnored` is off, the scanner does not enter ignored directories. Files from `alwaysInclude` (those that have comments) are added separately and marked as ignored, because the regular scan did not find them.
 
 ````ts
 import type { Dirent } from 'node:fs';
@@ -1869,15 +1869,15 @@ export async function scanFiles(root: string, options: ScanOptions): Promise<Sca
 }
 ````
 
-- [ ] **Step 5: Uruchom test i sprawdź, że przechodzi**
+- [ ] **Step 5: Run the test and check that it passes**
 
 Run: `npx vitest run tests/server/scanner.test.ts`
-Expected: PASS, 17 testów (test z `chmod` jest pomijany przy uruchomieniu jako root).
+Expected: PASS, 17 tests (the `chmod` test is skipped when running as root).
 
-- [ ] **Step 6: Sprawdź typy**
+- [ ] **Step 6: Check types**
 
 Run: `npm run typecheck`
-Expected: brak błędów.
+Expected: no errors.
 
 - [ ] **Step 7: Commit**
 
@@ -1888,7 +1888,7 @@ git commit -m "feat: scan markdown files with gitignore rules"
 
 ---
 
-### Task 6: Operacje na review
+### Task 6: Review operations
 
 **Files:**
 - Create: `src/server/files.ts`
@@ -1897,33 +1897,33 @@ git commit -m "feat: scan markdown files with gitignore rules"
 
 **Interfaces:**
 - Consumes:
-  - z `src/core`: `changedLines`, `compareViews`, `deriveCommentView`, `deriveRoundStatus`, `performHandoff`, `splitLines`, `buildOutput` i typy
-  - z `src/server`: `HttpError`, `isNotFound`, `isMarkdown`, `scanFiles`, `isPathIgnored`, `hashContent`, `saveSnapshot`, `readSnapshot`, `collectGarbage`, `loadState`, `updateState`, `loadRecent`, `getWarning`, `reviewDir`
-- Produces z `src/server/files.ts`:
+  - from `src/core`: `changedLines`, `compareViews`, `deriveCommentView`, `deriveRoundStatus`, `performHandoff`, `splitLines`, `buildOutput` and the types
+  - from `src/server`: `HttpError`, `isNotFound`, `isMarkdown`, `scanFiles`, `isPathIgnored`, `hashContent`, `saveSnapshot`, `readSnapshot`, `collectGarbage`, `loadState`, `updateState`, `loadRecent`, `getWarning`, `reviewDir`
+- Produces from `src/server/files.ts`:
   - `MAX_RENDER_BYTES = 1024 * 1024`
   - `interface DiskFile { content: string; hash: string; lines: string[]; bytes: number }`
-  - `normalizeRelPath(value: unknown): string` (400 dla braku ścieżki, 403 dla ścieżki poza katalogiem lub nie `.md`)
-  - `readDiskFile(root: string, relPath: string): Promise<DiskFile | null>` (`null`, gdy pliku nie ma; 403, gdy rzeczywista ścieżka wychodzi poza katalog roboczy)
-  - `assertReadableDir(dir: string): Promise<string>` (zwraca ścieżkę bezwzględną; `HttpError` 400, gdy katalogu nie da się odczytać)
+  - `normalizeRelPath(value: unknown): string` (400 for a missing path, 403 for a path outside the working directory or not `.md`)
+  - `readDiskFile(root: string, relPath: string): Promise<DiskFile | null>` (`null` when the file does not exist; 403 when the real path leaves the working directory)
+  - `assertReadableDir(dir: string): Promise<string>` (returns an absolute path; `HttpError` 400 when the directory cannot be read)
   - `listDirs(target: string | undefined): Promise<DirListing>`
-- Produces z `src/server/review.ts`:
+- Produces from `src/server/review.ts`:
   - `getSession(root: string): Promise<SessionInfo>`
   - `setShowIgnored(root: string, value: unknown): Promise<void>`
   - `listFiles(root: string): Promise<FileEntry[]>`
   - `getFileView(root: string, rawPath: unknown): Promise<FileView>`
   - `listComments(root: string): Promise<CommentsResponse>`
-  - `addComment(root: string, input: NewComment): Promise<string>` (zwraca id)
+  - `addComment(root: string, input: NewComment): Promise<string>` (returns the id)
   - `patchComment(root: string, id: string, patch: CommentPatch): Promise<void>`
   - `deleteComment(root: string, id: string): Promise<void>`
   - `deleteResolved(root: string): Promise<void>`
   - `handoff(root: string): Promise<void>`
   - `interface NewComment { file?: unknown; line?: unknown; text?: unknown; contentHash?: unknown }`
   - `interface CommentPatch { text?: unknown; status?: unknown; checked?: unknown }`
-  - Błędy to `HttpError` ze statusem 400, 403, 404 lub 409 i polskim komunikatem.
+  - Errors are `HttpError` with status 400, 403, 404 or 409 and an English message.
 
-- [ ] **Step 1: Napisz test, który nie przechodzi**
+- [ ] **Step 1: Write a failing test**
 
-Utwórz `tests/server/review.test.ts`:
+Create `tests/server/review.test.ts`:
 
 ````ts
 import fs from 'node:fs/promises';
@@ -2006,22 +2006,22 @@ describe('file view', () => {
     await expect(getFileView(ws.root, 'link.md')).rejects.toMatchObject({ status: 403 });
   });
 
-  it('reads a file whose name has spaces, Polish letters and a hash sign', async () => {
-    await ws.write('docs/Plan wdrożenia #2.md', 'treść\n');
-    await comment('docs/Plan wdrożenia #2.md', 1, 'ok');
+  it('reads a file whose name has spaces, non-ASCII letters and a hash sign', async () => {
+    await ws.write('docs/Deployment plan #2.md', 'content\n');
+    await comment('docs/Deployment plan #2.md', 1, 'ok');
     const { output } = await listComments(ws.root);
-    expect(output).toBe('### docs/Plan wdrożenia #2.md:1 > ok');
+    expect(output).toBe('### docs/Deployment plan #2.md:1 > ok');
   });
 });
 
 describe('adding comments', () => {
   it('stores the comment with an anchor to the commented line', async () => {
     await ws.write('a.md', 'one\ntwo\nthree\n');
-    await comment('a.md', 2, '  popraw to  ');
+    await comment('a.md', 2, '  fix this  ');
     const [view] = (await getFileView(ws.root, 'a.md')).comments;
     expect(view).toMatchObject({
       file: 'a.md',
-      text: 'popraw to',
+      text: 'fix this',
       status: 'open',
       currentLine: 2,
       lineChanged: false,
@@ -2080,8 +2080,8 @@ describe('changing comments', () => {
   it('edits the text', async () => {
     await ws.write('a.md', 'one\n');
     const id = await comment('a.md', 1, 'x');
-    await patchComment(ws.root, id, { text: ' nowa treść ' });
-    expect((await listComments(ws.root)).comments[0]!.text).toBe('nowa treść');
+    await patchComment(ws.root, id, { text: ' new text ' });
+    expect((await listComments(ws.root)).comments[0]!.text).toBe('new text');
   });
 
   it('answers 400 for an empty text or unknown status and 404 for an unknown comment', async () => {
@@ -2104,11 +2104,11 @@ describe('changing comments', () => {
 
   it('deletes all resolved comments and keeps the open ones', async () => {
     await ws.write('a.md', 'one\ntwo\n');
-    const first = await comment('a.md', 1, 'pierwszy');
-    await comment('a.md', 2, 'drugi');
+    const first = await comment('a.md', 1, 'first');
+    await comment('a.md', 2, 'second');
     await patchComment(ws.root, first, { status: 'resolved' });
     await deleteResolved(ws.root);
-    expect((await listComments(ws.root)).comments.map((view) => view.text)).toEqual(['drugi']);
+    expect((await listComments(ws.root)).comments.map((view) => view.text)).toEqual(['second']);
   });
 });
 
@@ -2116,9 +2116,9 @@ describe('output and missing files', () => {
   it('lists open comments of existing files in the output', async () => {
     await ws.write('b.md', 'one\n');
     await ws.write('a.md', 'one\ntwo\n');
-    await comment('b.md', 1, 'w b');
-    await comment('a.md', 2, 'w a');
-    expect((await listComments(ws.root)).output).toBe('### a.md:2 > w a\n\n### b.md:1 > w b');
+    await comment('b.md', 1, 'in b');
+    await comment('a.md', 2, 'in a');
+    expect((await listComments(ws.root)).output).toBe('### a.md:2 > in a\n\n### b.md:1 > in b');
   });
 
   it('keeps comments of a deleted file, flags them and leaves them out of the output', async () => {
@@ -2145,10 +2145,10 @@ describe('output and missing files', () => {
 
 describe('a full round', () => {
   it('re-anchors on handoff and shows what the agent changed afterwards', async () => {
-    await ws.write('a.md', 'intro\nUruchom `npm start`\noutro\n');
+    await ws.write('a.md', 'intro\nRun `npm start`\noutro\n');
     await ws.write('b.md', 'untouched\n');
     await ws.write('c.md', 'will change\n');
-    await comment('a.md', 2, 'podaj komendę npx');
+    await comment('a.md', 2, 'give the npx command');
 
     await handoff(ws.root);
     expect((await getSession(ws.root)).lastHandoffAt).not.toBeNull();
@@ -2156,7 +2156,7 @@ describe('a full round', () => {
     expect(view.roundStatus).toBe('unchanged');
     expect(view.comments[0]).toMatchObject({ handedOff: true, lineChanged: false, needsCheck: false });
 
-    await ws.write('a.md', 'new first line\nintro\nUruchom `npm exec docsreview`\noutro\n');
+    await ws.write('a.md', 'new first line\nintro\nRun `npm exec docsreview`\noutro\n');
     await ws.write('c.md', 'did change\n');
     await ws.write('d.md', 'brand new\n');
 
@@ -2166,7 +2166,7 @@ describe('a full round', () => {
     expect(view.comments[0]).toMatchObject({
       currentLine: 3,
       lineChanged: true,
-      previousLineText: 'Uruchom `npm start`',
+      previousLineText: 'Run `npm start`',
       handedOff: true,
       needsCheck: true,
     });
@@ -2178,7 +2178,7 @@ describe('a full round', () => {
     ]);
     expect((await getFileView(ws.root, 'c.md')).changedLines).toEqual([1]);
     expect((await getFileView(ws.root, 'd.md')).changedLines).toEqual([]);
-    expect((await listComments(ws.root)).output).toBe('### a.md:3 > podaj komendę npx');
+    expect((await listComments(ws.root)).output).toBe('### a.md:3 > give the npx command');
   });
 
   it('stops needing a check after an edit or a confirmation', async () => {
@@ -2190,40 +2190,40 @@ describe('a full round', () => {
     await ws.write('a.md', 'one\nTWO\n');
     await ws.write('b.md', 'one\nTWO\n');
     expect((await listComments(ws.root)).comments.map((view) => view.needsCheck)).toEqual([true, true]);
-    await patchComment(ws.root, edited, { text: 'nadal źle' });
+    await patchComment(ws.root, edited, { text: 'still wrong' });
     await patchComment(ws.root, confirmed, { checked: true });
     expect((await listComments(ws.root)).comments.map((view) => view.needsCheck)).toEqual([false, false]);
   });
 
   it('shows the text from the previous handoff after a second handoff', async () => {
-    await ws.write('a.md', 'Uruchom `npm start`\n');
-    await comment('a.md', 1, 'podaj komendę npx');
+    await ws.write('a.md', 'Run `npm start`\n');
+    await comment('a.md', 1, 'give the npx command');
     await handoff(ws.root);
-    await ws.write('a.md', 'Uruchom `npm exec docsreview`\n');
+    await ws.write('a.md', 'Run `npm exec docsreview`\n');
     await handoff(ws.root);
 
     let [view] = (await getFileView(ws.root, 'a.md')).comments;
-    expect(view).toMatchObject({ lineChanged: false, needsCheck: false, previousLineText: 'Uruchom `npm exec docsreview`' });
+    expect(view).toMatchObject({ lineChanged: false, needsCheck: false, previousLineText: 'Run `npm exec docsreview`' });
     expect((await getFileView(ws.root, 'a.md')).changedLines).toEqual([]);
 
-    await ws.write('a.md', 'Uruchom `npx docsreview`\n');
+    await ws.write('a.md', 'Run `npx docsreview`\n');
     [view] = (await getFileView(ws.root, 'a.md')).comments;
     expect(view).toMatchObject({
       lineChanged: true,
       needsCheck: true,
-      previousLineText: 'Uruchom `npm exec docsreview`',
+      previousLineText: 'Run `npm exec docsreview`',
     });
   });
 
   it('treats a comment added after the handoff as not handed off', async () => {
     await ws.write('a.md', 'one\ntwo\n');
-    await comment('a.md', 1, 'stary');
+    await comment('a.md', 1, 'old');
     await handoff(ws.root);
-    await comment('a.md', 2, 'nowy');
+    await comment('a.md', 2, 'new');
     const views = (await getFileView(ws.root, 'a.md')).comments;
     expect(views.map((view) => [view.text, view.handedOff])).toEqual([
-      ['stary', true],
-      ['nowy', false],
+      ['old', true],
+      ['new', false],
     ]);
   });
 
@@ -2303,14 +2303,14 @@ describe('ignored files', () => {
 });
 ````
 
-- [ ] **Step 2: Uruchom test i sprawdź, że nie przechodzi**
+- [ ] **Step 2: Run the test and check that it fails**
 
 Run: `npx vitest run tests/server/review.test.ts`
-Expected: FAIL, bo nie da się zaimportować `../../src/server/review.js`.
+Expected: FAIL, because `../../src/server/review.js` cannot be imported.
 
-- [ ] **Step 3: Utwórz `src/server/files.ts`**
+- [ ] **Step 3: Create `src/server/files.ts`**
 
-`readDiskFile` porównuje rzeczywiste ścieżki (`realpath`) pliku i katalogu roboczego, więc dowiązanie symboliczne prowadzące na zewnątrz daje 403.
+`readDiskFile` compares the real paths (`realpath`) of the file and the working directory, so a symbolic link pointing outside yields 403.
 
 ````ts
 import fs from 'node:fs/promises';
@@ -2332,10 +2332,10 @@ export interface DiskFile {
 }
 
 export function normalizeRelPath(value: unknown): string {
-  if (typeof value !== 'string' || value === '') throw new HttpError(400, 'Brak ścieżki pliku');
+  if (typeof value !== 'string' || value === '') throw new HttpError(400, 'Missing file path');
   const normalized = path.posix.normalize(value);
   const escapes = normalized === '..' || normalized.startsWith('../') || normalized.startsWith('/');
-  if (escapes || !isMarkdown(normalized)) throw new HttpError(403, 'Niedozwolona ścieżka');
+  if (escapes || !isMarkdown(normalized)) throw new HttpError(403, 'Path not allowed');
   return normalized;
 }
 
@@ -2350,7 +2350,7 @@ export async function readDiskFile(root: string, relPath: string): Promise<DiskF
     throw error;
   }
   if (!realFile.startsWith(realRoot + path.sep) || !isMarkdown(realFile)) {
-    throw new HttpError(403, 'Niedozwolona ścieżka');
+    throw new HttpError(403, 'Path not allowed');
   }
   let buffer: Buffer;
   try {
@@ -2370,7 +2370,7 @@ export async function assertReadableDir(dir: string): Promise<string> {
     if (!stats.isDirectory()) throw new Error('not a directory');
     await fs.readdir(resolved);
   } catch {
-    throw new HttpError(400, `Katalog nie istnieje lub nie można go odczytać: ${resolved}`);
+    throw new HttpError(400, `Directory does not exist or cannot be read: ${resolved}`);
   }
   return resolved;
 }
@@ -2387,9 +2387,9 @@ export async function listDirs(target: string | undefined): Promise<DirListing> 
 }
 ````
 
-- [ ] **Step 4: Utwórz `src/server/review.ts`**
+- [ ] **Step 4: Create `src/server/review.ts`**
 
-Kolejność w `handoff` ma znaczenie: najpierw odczyt wszystkich widocznych plików, potem sprawdzenie, czy jest co przekazać (409), potem odczyt migawek starych kotwic, dopiero na końcu zapis nowych migawek i nowego stanu. Sprzątanie migawek idzie po zapisie stanu.
+The order in `handoff` matters: first read all visible files, then check whether there is anything to hand off (409), then read the snapshots of the old anchors, and only at the end write the new snapshots and the new state. Snapshot cleanup runs after the state is written.
 
 ````ts
 import { randomUUID } from 'node:crypto';
@@ -2470,7 +2470,7 @@ async function viewsForFile(
 
 function cleanText(value: unknown): string {
   const text = typeof value === 'string' ? value.trim() : '';
-  if (text === '') throw new HttpError(400, 'Komentarz nie może być pusty');
+  if (text === '') throw new HttpError(400, 'Comment cannot be empty');
   return text;
 }
 
@@ -2486,7 +2486,7 @@ export async function getSession(root: string): Promise<SessionInfo> {
 }
 
 export async function setShowIgnored(root: string, value: unknown): Promise<void> {
-  if (typeof value !== 'boolean') throw new HttpError(400, 'Nieprawidłowa wartość showIgnored');
+  if (typeof value !== 'boolean') throw new HttpError(400, 'Invalid showIgnored value');
   await updateState(root, (state) => ({ ...state, showIgnored: value }));
 }
 
@@ -2514,7 +2514,7 @@ export async function listFiles(root: string): Promise<FileEntry[]> {
 export async function getFileView(root: string, rawPath: unknown): Promise<FileView> {
   const file = normalizeRelPath(rawPath);
   const disk = await readDiskFile(root, file);
-  if (disk === null) throw new HttpError(404, 'Plik nie istnieje');
+  if (disk === null) throw new HttpError(404, 'File does not exist');
   const state = await loadState(root);
   const cache: SnapshotCache = new Map();
 
@@ -2554,11 +2554,11 @@ export async function addComment(root: string, input: NewComment): Promise<strin
   const file = normalizeRelPath(input.file);
   const text = cleanText(input.text);
   const disk = await readDiskFile(root, file);
-  if (disk === null) throw new HttpError(404, 'Plik nie istnieje');
-  if (disk.hash !== input.contentHash) throw new HttpError(409, 'Plik zmienił się od wyświetlenia');
+  if (disk === null) throw new HttpError(404, 'File does not exist');
+  if (disk.hash !== input.contentHash) throw new HttpError(409, 'The file changed since it was displayed');
   const line = input.line;
   if (typeof line !== 'number' || !Number.isInteger(line) || line < 1 || line > disk.lines.length) {
-    throw new HttpError(400, 'Nieprawidłowy numer linii');
+    throw new HttpError(400, 'Invalid line number');
   }
   await saveSnapshot(root, disk.content);
   const id = randomUUID();
@@ -2585,11 +2585,11 @@ export async function addComment(root: string, input: NewComment): Promise<strin
 export async function patchComment(root: string, id: string, patch: CommentPatch): Promise<void> {
   const text = patch.text === undefined ? undefined : cleanText(patch.text);
   if (patch.status !== undefined && patch.status !== 'open' && patch.status !== 'resolved') {
-    throw new HttpError(400, 'Nieprawidłowy status');
+    throw new HttpError(400, 'Invalid status');
   }
   await updateState(root, (state) => {
     const index = state.comments.findIndex((comment) => comment.id === id);
-    if (index === -1) throw new HttpError(404, 'Komentarz nie istnieje');
+    if (index === -1) throw new HttpError(404, 'Comment does not exist');
     const now = new Date().toISOString();
     let comment = state.comments[index]!;
     if (text !== undefined) comment = { ...comment, text, checkedAt: now };
@@ -2604,7 +2604,7 @@ export async function patchComment(root: string, id: string, patch: CommentPatch
 
 export async function deleteComment(root: string, id: string): Promise<void> {
   const state = await updateState(root, (current) => {
-    if (!current.comments.some((comment) => comment.id === id)) throw new HttpError(404, 'Komentarz nie istnieje');
+    if (!current.comments.some((comment) => comment.id === id)) throw new HttpError(404, 'Comment does not exist');
     return { ...current, comments: current.comments.filter((comment) => comment.id !== id) };
   });
   await collectGarbage(root, state);
@@ -2630,7 +2630,7 @@ export async function handoff(root: string): Promise<void> {
       if (disk !== null) disks.set(entry.path, disk);
     }
     const open = current.comments.filter((comment) => comment.status === 'open' && disks.has(comment.file));
-    if (open.length === 0) throw new HttpError(409, 'Brak otwartych komentarzy do przekazania');
+    if (open.length === 0) throw new HttpError(409, 'No open comments to hand off');
 
     const cache: SnapshotCache = new Map();
     for (const comment of open) await snapshotLines(root, comment.anchor.snapshot, cache);
@@ -2645,15 +2645,15 @@ export async function handoff(root: string): Promise<void> {
 }
 ````
 
-- [ ] **Step 5: Uruchom test i sprawdź, że przechodzi**
+- [ ] **Step 5: Run the test and check that it passes**
 
 Run: `npx vitest run tests/server/review.test.ts`
-Expected: PASS, 29 testów.
+Expected: PASS, 29 tests.
 
-- [ ] **Step 6: Sprawdź typy**
+- [ ] **Step 6: Check types**
 
 Run: `npm run typecheck`
-Expected: brak błędów.
+Expected: no errors.
 
 - [ ] **Step 7: Commit**
 
@@ -2664,7 +2664,7 @@ git commit -m "feat: add review operations for files, comments and handoff"
 
 ---
 
-### Task 7: API HTTP
+### Task 7: HTTP API
 
 **Files:**
 - Create: `src/server/events.ts`
@@ -2673,19 +2673,19 @@ git commit -m "feat: add review operations for files, comments and handoff"
 - Test: `tests/server/app.test.ts`
 
 **Interfaces:**
-- Consumes: wszystkie funkcje z `src/server/review.ts`; `listDirs`, `assertReadableDir` z `src/server/files.ts`; `HttpError`; `ServerEvent` z `src/core/types.ts`.
+- Consumes: all functions from `src/server/review.ts`; `listDirs`, `assertReadableDir` from `src/server/files.ts`; `HttpError`; `ServerEvent` from `src/core/types.ts`.
 - Produces:
   - `class EventHub { subscribe(listener: (event: ServerEvent) => void): () => void; emit(event: ServerEvent): void }`
-  - `createToken(): string` (`DOCSREVIEW_TOKEN` albo 48 losowych znaków hex)
+  - `createToken(): string` (`DOCSREVIEW_TOKEN` or 48 random hex characters)
   - `tokenMatches(provided: string | undefined, expected: string): boolean`
   - `isAllowedUrl(requestUrl: string, port: number): boolean`
   - `interface AppContext { token: string; port: number; webDir: string | null; hub: EventHub; getRoot(): string; setRoot(dir: string): Promise<void> }`
   - `createApp(ctx: AppContext): Hono`
-  - Trasy: `GET /api/session`, `POST /api/root`, `GET /api/dirs`, `PATCH /api/review`, `GET /api/files`, `GET /api/file`, `GET /api/comments`, `POST /api/comments` (201 `{ id }`), `PATCH /api/comments/:id`, `DELETE /api/comments/:id`, `DELETE /api/comments?status=resolved`, `POST /api/handoff`, `GET /api/events`. Błąd ma postać `{ error: string }`.
+  - Routes: `GET /api/session`, `POST /api/root`, `GET /api/dirs`, `PATCH /api/review`, `GET /api/files`, `GET /api/file`, `GET /api/comments`, `POST /api/comments` (201 `{ id }`), `PATCH /api/comments/:id`, `DELETE /api/comments/:id`, `DELETE /api/comments?status=resolved`, `POST /api/handoff`, `GET /api/events`. An error has the shape `{ error: string }`.
 
-- [ ] **Step 1: Napisz test, który nie przechodzi**
+- [ ] **Step 1: Write a failing test**
 
-Utwórz `tests/server/app.test.ts`. Testy wołają aplikację przez `app.request()` z pełnym adresem, bo kontrola hosta czyta host z adresu żądania.
+Create `tests/server/app.test.ts`. The tests call the app through `app.request()` with a full URL, because the host check reads the host from the request URL.
 
 ````ts
 import fs from 'node:fs/promises';
@@ -2786,7 +2786,7 @@ describe('API access', () => {
   it('answers 404 as JSON for an unknown API path', async () => {
     const response = await call('GET', '/api/nope');
     expect(response.status).toBe(404);
-    expect(await response.json()).toEqual({ error: 'Nie znaleziono' });
+    expect(await response.json()).toEqual({ error: 'Not found' });
   });
 });
 
@@ -2797,8 +2797,8 @@ describe('API routes', () => {
   });
 
   it('runs a comment through its whole life', async () => {
-    await ws.write('docs/Plan wdrożenia #2.md', 'one\ntwo\n');
-    const filePath = 'docs/Plan wdrożenia #2.md';
+    await ws.write('docs/Deployment plan #2.md', 'one\ntwo\n');
+    const filePath = 'docs/Deployment plan #2.md';
     const files = await json<FileEntry[]>('GET', '/api/files');
     expect(files.map((file) => file.path)).toEqual([filePath]);
 
@@ -2806,14 +2806,14 @@ describe('API routes', () => {
     const created = await call('POST', '/api/comments', {
       file: filePath,
       line: 2,
-      text: 'popraw',
+      text: 'fix',
       contentHash: view.contentHash,
     });
     expect(created.status).toBe(201);
     const { id } = (await created.json()) as { id: string };
 
     let comments = await json<CommentsResponse>('GET', '/api/comments');
-    expect(comments.output).toBe(`### ${filePath}:2 > popraw`);
+    expect(comments.output).toBe(`### ${filePath}:2 > fix`);
 
     await json('POST', '/api/handoff');
     await json('PATCH', `/api/comments/${id}`, { status: 'resolved' });
@@ -2830,7 +2830,7 @@ describe('API routes', () => {
     await ws.write('a.md', 'one\n');
     const stale = await call('POST', '/api/comments', { file: 'a.md', line: 1, text: 'x', contentHash: 'old' });
     expect(stale.status).toBe(409);
-    expect(await stale.json()).toEqual({ error: 'Plik zmienił się od wyświetlenia' });
+    expect(await stale.json()).toEqual({ error: 'The file changed since it was displayed' });
     expect((await call('GET', '/api/file?path=missing.md')).status).toBe(404);
     expect((await call('GET', '/api/file?path=../x.md')).status).toBe(403);
     expect((await call('GET', '/api/file')).status).toBe(400);
@@ -2902,12 +2902,12 @@ describe('static files', () => {
 });
 ````
 
-- [ ] **Step 2: Uruchom test i sprawdź, że nie przechodzi**
+- [ ] **Step 2: Run the test and check that it fails**
 
 Run: `npx vitest run tests/server/app.test.ts`
-Expected: FAIL, bo nie da się zaimportować `app.js`, `events.js` i `security.js`.
+Expected: FAIL, because `app.js`, `events.js` and `security.js` cannot be imported.
 
-- [ ] **Step 3: Utwórz `src/server/events.ts`**
+- [ ] **Step 3: Create `src/server/events.ts`**
 
 ````ts
 import type { ServerEvent } from '../core/types.js';
@@ -2930,9 +2930,9 @@ export class EventHub {
 }
 ````
 
-- [ ] **Step 4: Utwórz `src/server/security.ts`**
+- [ ] **Step 4: Create `src/server/security.ts`**
 
-`@hono/node-server` buduje adres żądania z nagłówka `Host`, więc sprawdzenie hosta w adresie odrzuca żądania wysłane przez obcą stronę przy ataku DNS rebinding.
+`@hono/node-server` builds the request URL from the `Host` header, so checking the host in the URL rejects requests sent by a foreign page during a DNS rebinding attack.
 
 ````ts
 import { randomBytes, timingSafeEqual } from 'node:crypto';
@@ -2962,9 +2962,9 @@ export function isAllowedUrl(requestUrl: string, port: number): boolean {
 }
 ````
 
-- [ ] **Step 5: Utwórz `src/server/app.ts`**
+- [ ] **Step 5: Create `src/server/app.ts`**
 
-`ctx.port` jest czytany przy każdym żądaniu, bo prawdziwy port jest znany dopiero po starcie nasłuchu (Zadanie 8). Strumień SSE wysyła `ready` po połączeniu i `ping` co 15 sekund, żeby połączenie nie wygasło.
+`ctx.port` is read on every request, because the real port is known only after the server starts listening (Task 8). The SSE stream sends `ready` after connecting and `ping` every 15 seconds so the connection does not time out.
 
 ````ts
 import fs from 'node:fs/promises';
@@ -3022,7 +3022,7 @@ async function readBody(c: Context): Promise<Record<string, unknown>> {
   } catch {
     // fall through to the error below
   }
-  throw new HttpError(400, 'Nieprawidłowe dane żądania');
+  throw new HttpError(400, 'Invalid request data');
 }
 
 export function createApp(ctx: AppContext): Hono {
@@ -3034,15 +3034,15 @@ export function createApp(ctx: AppContext): Hono {
       return c.json({ error: error.message }, error.status as ContentfulStatusCode);
     }
     console.error(error);
-    return c.json({ error: 'Błąd serwera' }, 500);
+    return c.json({ error: 'Server error' }, 500);
   });
 
   app.use('/api/*', async (c, next) => {
-    if (!isAllowedUrl(c.req.url, ctx.port)) return c.json({ error: 'Niedozwolony host' }, 403);
+    if (!isAllowedUrl(c.req.url, ctx.port)) return c.json({ error: 'Host not allowed' }, 403);
     const header = c.req.header('authorization');
     const bearer = header?.startsWith('Bearer ') ? header.slice('Bearer '.length) : undefined;
     const provided = c.req.path === '/api/events' ? c.req.query('token') : bearer;
-    if (!tokenMatches(provided, ctx.token)) return c.json({ error: 'Brak autoryzacji' }, 401);
+    if (!tokenMatches(provided, ctx.token)) return c.json({ error: 'Unauthorized' }, 401);
     await next();
   });
 
@@ -3050,7 +3050,7 @@ export function createApp(ctx: AppContext): Hono {
 
   app.post('/api/root', async (c) => {
     const body = await readBody(c);
-    if (typeof body.path !== 'string' || body.path === '') throw new HttpError(400, 'Brak ścieżki katalogu');
+    if (typeof body.path !== 'string' || body.path === '') throw new HttpError(400, 'Missing directory path');
     await ctx.setRoot(body.path);
     return c.json(await getSession(ctx.getRoot()));
   });
@@ -3089,7 +3089,7 @@ export function createApp(ctx: AppContext): Hono {
   });
 
   app.delete('/api/comments', async (c) => {
-    if (c.req.query('status') !== 'resolved') throw new HttpError(400, 'Można usunąć tylko rozwiązane komentarze');
+    if (c.req.query('status') !== 'resolved') throw new HttpError(400, 'Only resolved comments can be deleted');
     await deleteResolved(ctx.getRoot());
     changed();
     return c.json({ ok: true });
@@ -3132,7 +3132,7 @@ export function createApp(ctx: AppContext): Hono {
     }),
   );
 
-  app.all('/api/*', (c) => c.json({ error: 'Nie znaleziono' }, 404));
+  app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404));
 
   app.get('*', async (c) => {
     const webDir = ctx.webDir;
@@ -3166,15 +3166,15 @@ export function createApp(ctx: AppContext): Hono {
 }
 ````
 
-- [ ] **Step 6: Uruchom test i sprawdź, że przechodzi**
+- [ ] **Step 6: Run the test and check that it passes**
 
 Run: `npx vitest run tests/server/app.test.ts`
-Expected: PASS, 14 testów.
+Expected: PASS, 14 tests.
 
-- [ ] **Step 7: Sprawdź typy**
+- [ ] **Step 7: Check types**
 
 Run: `npm run typecheck`
-Expected: brak błędów.
+Expected: no errors.
 
 - [ ] **Step 8: Commit**
 
@@ -3185,7 +3185,7 @@ git commit -m "feat: add HTTP API with token and host checks"
 
 ---
 
-### Task 8: Obserwator, start serwera i CLI
+### Task 8: Watcher, server startup and CLI
 
 **Files:**
 - Create: `src/server/watcher.ts`
@@ -3198,18 +3198,18 @@ git commit -m "feat: add HTTP API with token and host checks"
 - Consumes: `createApp`, `AppContext`, `EventHub`, `createToken`, `assertReadableDir`, `touchRecent`, `homeDir`, `reviewDir`, `stateFile`, `isAlwaysSkipped`, `isMarkdown`, `errorCode`, `HttpError`.
 - Produces:
   - `interface RootWatcher { ready: Promise<void>; close(): Promise<void> }`
-  - `watchRoot(root: string, hub: EventHub): RootWatcher` (emituje `files-changed` z listą ścieżek i `review-changed`, oba grupowane w oknie 100 ms)
+  - `watchRoot(root: string, hub: EventHub): RootWatcher` (emits `files-changed` with a list of paths and `review-changed`, both grouped in a 100 ms window)
   - `interface StartOptions { root: string; port: number; webDir: string | null; token?: string }`
   - `interface RunningServer { root: string; port: number; token: string; url: string; ready: Promise<void>; close(): Promise<void> }`
-  - `startServer(options: StartOptions): Promise<RunningServer>` (port `0` oznacza dowolny wolny; inny port jest punktem startu dla 50 kolejnych prób)
+  - `startServer(options: StartOptions): Promise<RunningServer>` (port `0` means any free port; any other port is the starting point for 50 consecutive attempts)
   - `DEFAULT_PORT = 4477`, `USAGE: string`
   - `interface CliArgs { root: string; port: number; open: boolean; help: boolean }`
-  - `parseCliArgs(argv: string[]): CliArgs` (rzuca `Error` z komunikatem dla użytkownika)
-  - plik wykonywalny `dist/server/cli.js` (po `npm run build`)
+  - `parseCliArgs(argv: string[]): CliArgs` (throws an `Error` with a user-facing message)
+  - executable file `dist/server/cli.js` (after `npm run build`)
 
-- [ ] **Step 1: Napisz test, który nie przechodzi**
+- [ ] **Step 1: Write the failing test**
 
-Utwórz `tests/server/start.test.ts`:
+Create `tests/server/start.test.ts`:
 
 ````ts
 import fs from 'node:fs/promises';
@@ -3284,10 +3284,10 @@ describe('parseCliArgs', () => {
   });
 
   it('rejects a port that is not a number in range, unknown options and extra directories', () => {
-    expect(() => parseCliArgs(['--port', 'abc'])).toThrow('Nieprawidłowy port: abc');
-    expect(() => parseCliArgs(['--port', '70000'])).toThrow('Nieprawidłowy port');
+    expect(() => parseCliArgs(['--port', 'abc'])).toThrow('Invalid port: abc');
+    expect(() => parseCliArgs(['--port', '70000'])).toThrow('Invalid port');
     expect(() => parseCliArgs(['--frobnicate'])).toThrow();
-    expect(() => parseCliArgs(['a', 'b'])).toThrow('Podaj najwyżej jeden katalog');
+    expect(() => parseCliArgs(['a', 'b'])).toThrow('Provide at most one directory');
   });
 });
 
@@ -3295,7 +3295,7 @@ describe('startServer', () => {
   it('fails with a readable message for a directory that does not exist', async () => {
     await expect(
       startServer({ root: path.join(ws.root, 'missing'), port: 0, webDir: null }),
-    ).rejects.toMatchObject({ status: 400, message: expect.stringContaining('Katalog nie istnieje') });
+    ).rejects.toMatchObject({ status: 400, message: expect.stringContaining('Directory does not exist') });
   });
 
   it('serves the API on 127.0.0.1 with the token in the URL and remembers the directory', async () => {
@@ -3338,11 +3338,11 @@ describe('startServer', () => {
     const first = await start();
     const second = await start();
     const view = await api<FileView>(first, 'GET', '/api/file?path=a.md');
-    await api(first, 'POST', '/api/comments', { file: 'a.md', line: 1, text: 'z pierwszej', contentHash: view.contentHash });
-    await api(second, 'POST', '/api/comments', { file: 'a.md', line: 2, text: 'z drugiej', contentHash: view.contentHash });
+    await api(first, 'POST', '/api/comments', { file: 'a.md', line: 1, text: 'from the first', contentHash: view.contentHash });
+    await api(second, 'POST', '/api/comments', { file: 'a.md', line: 2, text: 'from the second', contentHash: view.contentHash });
     for (const server of [first, second]) {
       const { comments } = await api<CommentsResponse>(server, 'GET', '/api/comments');
-      expect(comments.map((comment) => comment.text)).toEqual(['z pierwszej', 'z drugiej']);
+      expect(comments.map((comment) => comment.text)).toEqual(['from the first', 'from the second']);
     }
   });
 
@@ -3426,14 +3426,14 @@ describe('watchRoot', () => {
 });
 ````
 
-- [ ] **Step 2: Uruchom test i sprawdź, że nie przechodzi**
+- [ ] **Step 2: Run the test and check that it fails**
 
 Run: `npx vitest run tests/server/start.test.ts`
-Expected: FAIL, bo nie da się zaimportować `args.js`, `start.js` i `watcher.js`.
+Expected: FAIL, because `args.js`, `start.js` and `watcher.js` cannot be imported.
 
-- [ ] **Step 3: Utwórz `src/server/watcher.ts`**
+- [ ] **Step 3: Create `src/server/watcher.ts`**
 
-Funkcja `ignored` w chokidar jest wołana dwa razy: raz bez `stats` i raz z nimi, dlatego filtr rozszerzeń działa tylko wtedy, gdy `stats` mówi, że to plik. Katalog stanu jest tworzony przed startem obserwatora, bo chokidar nie obserwuje katalogu, którego nie ma.
+The `ignored` function in chokidar is called twice: once without `stats` and once with them, so the extension filter only applies when `stats` says it is a file. The state directory is created before the watcher starts, because chokidar does not watch a directory that does not exist.
 
 ````ts
 import { mkdirSync } from 'node:fs';
@@ -3505,7 +3505,7 @@ export function watchRoot(root: string, hub: EventHub): RootWatcher {
 }
 ````
 
-- [ ] **Step 4: Utwórz `src/server/start.ts`**
+- [ ] **Step 4: Create `src/server/start.ts`**
 
 ````ts
 import type { Server } from 'node:http';
@@ -3554,7 +3554,7 @@ async function listen(app: Hono, port: number): Promise<Server> {
       if (errorCode(error) !== 'EADDRINUSE' || port === 0) throw error;
     }
   }
-  throw new Error(`Nie znaleziono wolnego portu w zakresie ${port}-${port + PORT_ATTEMPTS - 1}`);
+  throw new Error(`No free port found in the range ${port}-${port + PORT_ATTEMPTS - 1}`);
 }
 
 export async function startServer(options: StartOptions): Promise<RunningServer> {
@@ -3598,19 +3598,19 @@ export async function startServer(options: StartOptions): Promise<RunningServer>
 }
 ````
 
-- [ ] **Step 5: Utwórz `src/server/args.ts`**
+- [ ] **Step 5: Create `src/server/args.ts`**
 
 ````ts
 import { parseArgs } from 'node:util';
 
 export const DEFAULT_PORT = 4477;
 
-export const USAGE = `Użycie: docsreview [katalog] [--port <n>] [--no-open]
+export const USAGE = `Usage: docsreview [directory] [--port <n>] [--no-open]
 
-  katalog     katalog roboczy z plikami .md (domyślnie bieżący katalog)
-  --port <n>  port serwera (domyślnie ${DEFAULT_PORT}; gdy zajęty, kolejny wolny)
-  --no-open   nie otwieraj przeglądarki
-  --help      pokaż tę pomoc`;
+  directory   working directory with .md files (defaults to the current directory)
+  --port <n>  server port (default ${DEFAULT_PORT}; if busy, the next free one)
+  --no-open   do not open the browser
+  --help      show this help`;
 
 export interface CliArgs {
   root: string;
@@ -3635,13 +3635,13 @@ export function parseCliArgs(argv: string[]): CliArgs {
     throw new Error(error instanceof Error ? error.message : String(error));
   }
   const { values, positionals } = parsed;
-  if (positionals.length > 1) throw new Error('Podaj najwyżej jeden katalog');
+  if (positionals.length > 1) throw new Error('Provide at most one directory');
 
   let port = DEFAULT_PORT;
   if (values.port !== undefined) {
     port = Number(values.port);
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
-      throw new Error(`Nieprawidłowy port: ${values.port}`);
+      throw new Error(`Invalid port: ${values.port}`);
     }
   }
   return {
@@ -3653,9 +3653,9 @@ export function parseCliArgs(argv: string[]): CliArgs {
 }
 ````
 
-- [ ] **Step 6: Utwórz `src/server/cli.ts`**
+- [ ] **Step 6: Create `src/server/cli.ts`**
 
-Pierwsza linia musi być dokładnie `#!/usr/bin/env node`; kompilator przenosi ją do `dist/server/cli.js`. Katalog frontendu to `dist/web` obok `dist/server`.
+The first line must be exactly `#!/usr/bin/env node`; the compiler carries it over to `dist/server/cli.js`. The frontend directory is `dist/web`, next to `dist/server`.
 
 ````ts
 #!/usr/bin/env node
@@ -3691,9 +3691,9 @@ async function main(): Promise<void> {
     throw error;
   }
 
-  console.log(`DocsReview działa: ${server.url}`);
-  console.log(`Katalog roboczy:   ${server.root}`);
-  console.log('Zatrzymanie: Ctrl+C');
+  console.log(`DocsReview is running: ${server.url}`);
+  console.log(`Working directory: ${server.root}`);
+  console.log('Stop: Ctrl+C');
   if (args.open) await open(server.url);
 
   const shutdown = (): void => {
@@ -3706,26 +3706,26 @@ async function main(): Promise<void> {
 await main();
 ````
 
-- [ ] **Step 7: Uruchom test i sprawdź, że przechodzi**
+- [ ] **Step 7: Run the test and check that it passes**
 
 Run: `npx vitest run tests/server/start.test.ts`
-Expected: PASS, 12 testów.
+Expected: PASS, 12 tests.
 
-- [ ] **Step 8: Uruchom wszystkie testy i sprawdź typy**
+- [ ] **Step 8: Run all tests and check types**
 
 Run: `npm test && npm run typecheck`
-Expected: PASS, 135 testów w 9 plikach; brak błędów typów.
+Expected: PASS, 135 tests in 9 files; no type errors.
 
-- [ ] **Step 9: Sprawdź działanie CLI**
+- [ ] **Step 9: Check the CLI**
 
 Run: `npx tsc -p tsconfig.server.json && node dist/server/cli.js --help`
-Expected: tekst zaczynający się od `Użycie: docsreview [katalog] [--port <n>] [--no-open]`.
+Expected: text starting with `Usage: docsreview [directory] [--port <n>] [--no-open]`.
 
-Run: `node dist/server/cli.js /katalog/ktorego/nie/ma --no-open; echo "kod: $?"`
-Expected: `Katalog nie istnieje lub nie można go odczytać: /katalog/ktorego/nie/ma` i `kod: 1`.
+Run: `node dist/server/cli.js /no/such/directory --no-open; echo "code: $?"`
+Expected: `Directory does not exist or cannot be read: /no/such/directory` and `code: 1`.
 
-Run: `node dist/server/cli.js --port abc; echo "kod: $?"`
-Expected: `Nieprawidłowy port: abc`, tekst pomocy i `kod: 1`.
+Run: `node dist/server/cli.js --port abc; echo "code: $?"`
+Expected: `Invalid port: abc`, the help text and `code: 1`.
 
 - [ ] **Step 10: Commit**
 
@@ -3736,7 +3736,7 @@ git commit -m "feat: add file watcher, server startup and CLI"
 
 ---
 
-### Task 9: Biblioteki frontendu
+### Task 9: Frontend libraries
 
 **Files:**
 - Create: `src/web/strings.ts`
@@ -3749,23 +3749,23 @@ git commit -m "feat: add file watcher, server startup and CLI"
 - Test: `tests/web/lib.test.ts`
 
 **Interfaces:**
-- Consumes: `splitLines` z `src/core/lines.ts`; `FileEntry` z `src/core/types.ts`.
+- Consumes: `splitLines` from `src/core/lines.ts`; `FileEntry` from `src/core/types.ts`.
 - Produces:
-  - `t` (obiekt z tekstami interfejsu) i `needsCheckQuestion(count: number): string` z `src/web/strings.ts`
+  - `t` (an object with the interface texts) and `needsCheckQuestion(count: number): string` from `src/web/strings.ts`
   - `interface FrontmatterEntry { key: string; value: string; line: number; endLine: number }`
-  - `interface Frontmatter { entries: FrontmatterEntry[]; endLine: number }` (`endLine` to linia zamykającego `---`)
+  - `interface Frontmatter { entries: FrontmatterEntry[]; endLine: number }` (`endLine` is the line of the closing `---`)
   - `parseFrontmatter(lines: string[]): Frontmatter | null`
   - `interface BlockRange { start: number; end: number }`
-  - `findBlockIndex(blocks: BlockRange[], line: number): number` (`-1`, gdy nie ma bloków)
-  - `renderMarkdown(content: string): string` (HTML; każdy komentowalny element ma atrybuty `data-block`, `data-line-start`, `data-line-end`; linie kodu to `<span class="code-line">`)
+  - `findBlockIndex(blocks: BlockRange[], line: number): number` (`-1` when there are no blocks)
+  - `renderMarkdown(content: string): string` (HTML; every commentable element has the attributes `data-block`, `data-line-start`, `data-line-end`; code lines are `<span class="code-line">`)
   - `interface TreeNode { name: string; path: string; file: FileEntry | null; ignored: boolean; openComments: number; children: TreeNode[] }`
   - `buildTree(files: FileEntry[]): TreeNode[]`
   - `type Tab = 'files' | 'comments'`, `interface Route { tab: Tab; file: string | null }`
   - `parseRoute(hash: string): Route`, `formatRoute(route: Route): string`
 
-- [ ] **Step 1: Napisz testy, które nie przechodzą**
+- [ ] **Step 1: Write the failing tests**
 
-Utwórz `tests/web/render.test.ts`:
+Create `tests/web/render.test.ts`:
 
 ````ts
 import { describe, expect, it } from 'vitest';
@@ -3935,7 +3935,7 @@ describe('parseFrontmatter', () => {
 });
 ````
 
-Utwórz `tests/web/lib.test.ts`:
+Create `tests/web/lib.test.ts`:
 
 ````ts
 import { describe, expect, it } from 'vitest';
@@ -4027,8 +4027,8 @@ describe('route', () => {
     expect(parseRoute('')).toEqual({ tab: 'files', file: null });
   });
 
-  it('round-trips a file name with spaces, Polish letters and a hash sign', () => {
-    const route = { tab: 'comments' as const, file: 'docs/Plan wdrożenia #2.md' };
+  it('round-trips a file name with spaces, accented letters and a hash sign', () => {
+    const route = { tab: 'comments' as const, file: 'docs/Rollout plan café #2.md' };
     expect(parseRoute(formatRoute(route))).toEqual(route);
   });
 
@@ -4038,97 +4038,92 @@ describe('route', () => {
 });
 
 describe('needsCheckQuestion', () => {
-  it('uses the right Polish plural form', () => {
-    expect(needsCheckQuestion(1)).toBe('1 komentarz z poprzedniej rundy ma zmienioną linię.');
-    expect(needsCheckQuestion(2)).toBe('2 komentarze z poprzedniej rundy mają zmienioną linię.');
-    expect(needsCheckQuestion(5)).toBe('5 komentarzy z poprzedniej rundy ma zmienioną linię.');
-    expect(needsCheckQuestion(12)).toBe('12 komentarzy z poprzedniej rundy ma zmienioną linię.');
-    expect(needsCheckQuestion(22)).toBe('22 komentarze z poprzedniej rundy mają zmienioną linię.');
+  it('uses the right singular and plural form', () => {
+    expect(needsCheckQuestion(1)).toBe('1 comment from the previous round has a changed line.');
+    expect(needsCheckQuestion(2)).toBe('2 comments from the previous round have a changed line.');
+    expect(needsCheckQuestion(5)).toBe('5 comments from the previous round have a changed line.');
+    expect(needsCheckQuestion(12)).toBe('12 comments from the previous round have a changed line.');
+    expect(needsCheckQuestion(22)).toBe('22 comments from the previous round have a changed line.');
   });
 });
 ````
 
-- [ ] **Step 2: Uruchom testy i sprawdź, że nie przechodzą**
+- [ ] **Step 2: Run the tests and check that they fail**
 
 Run: `npx vitest run tests/web`
-Expected: FAIL, bo nie da się zaimportować modułów z `src/web`.
+Expected: FAIL, because the modules from `src/web` cannot be imported.
 
-- [ ] **Step 3: Utwórz `src/web/strings.ts`**
+- [ ] **Step 3: Create `src/web/strings.ts`**
 
 ````ts
 export const t = {
   appName: 'DocsReview',
-  tabFiles: 'Pliki',
-  tabComments: 'Komentarze',
-  changeDir: 'Zmień katalog',
-  connectionLost: 'Brak połączenia z serwerem. Ponawiam…',
-  dismiss: 'Zamknij',
+  tabFiles: 'Files',
+  tabComments: 'Comments',
+  changeDir: 'Change directory',
+  connectionLost: 'No connection to the server. Retrying…',
+  dismiss: 'Dismiss',
 
-  showIgnored: 'Pokaż ignorowane',
-  showResolved: 'Pokaż rozwiązane',
-  noFiles: 'Brak plików .md w tym katalogu.',
-  noFilesHint: 'Jeśli pliki są ignorowane przez gita, włącz „Pokaż ignorowane” nad drzewem plików.',
-  selectFile: 'Wybierz plik z drzewa po lewej.',
-  fileMissing: 'Plik nie istnieje.',
-  tooLarge: 'Plik jest większy niż 1 MB, więc jest pokazany tylko jako surowy tekst.',
-  statusChanged: 'zmieniony',
-  statusNew: 'nowy',
+  showIgnored: 'Show ignored',
+  showResolved: 'Show resolved',
+  noFiles: 'No .md files in this directory.',
+  noFilesHint: 'If the files are ignored by git, turn on "Show ignored" above the file tree.',
+  selectFile: 'Select a file from the tree on the left.',
+  fileMissing: 'The file does not exist.',
+  tooLarge: 'The file is larger than 1 MB, so it is shown only as raw text.',
+  statusChanged: 'changed',
+  statusNew: 'new',
   raw: 'Raw',
   render: 'Render',
-  addComment: 'Dodaj komentarz',
+  addComment: 'Add comment',
 
-  commentPlaceholder: 'Treść komentarza',
-  save: 'Zapisz',
-  cancel: 'Anuluj',
-  saveHint: 'Cmd/Ctrl+Enter zapisuje, Esc anuluje',
-  edit: 'Edytuj',
-  remove: 'Usuń',
-  resolve: 'Rozwiąż',
-  reopen: 'Otwórz ponownie',
-  stillValid: 'Nadal aktualny',
-  open: 'otwarty',
-  resolved: 'rozwiązany',
-  handedOff: 'przekazany',
-  lineChanged: 'linia zmieniona',
-  needsCheck: 'do sprawdzenia',
-  was: 'było:',
-  missingFile: 'plik nie istnieje',
-  fileChangedWhileCommenting: 'Plik zmienił się w trakcie pisania. Sprawdź linię i zapisz komentarz ponownie.',
+  commentPlaceholder: 'Comment text',
+  save: 'Save',
+  cancel: 'Cancel',
+  saveHint: 'Cmd/Ctrl+Enter saves, Esc cancels',
+  edit: 'Edit',
+  remove: 'Delete',
+  resolve: 'Resolve',
+  reopen: 'Reopen',
+  stillValid: 'Still valid',
+  open: 'open',
+  resolved: 'resolved',
+  handedOff: 'handed off',
+  lineChanged: 'line changed',
+  needsCheck: 'needs check',
+  was: 'was:',
+  missingFile: 'file does not exist',
+  fileChangedWhileCommenting: 'The file changed while you were writing. Check the line and save the comment again.',
 
-  filterOpen: 'Otwarte',
-  filterResolved: 'Rozwiązane',
-  filterAll: 'Wszystkie',
-  groupNeedsCheck: 'Do sprawdzenia',
-  removeResolved: 'Usuń rozwiązane',
-  noComments: 'Brak komentarzy.',
+  filterOpen: 'Open',
+  filterResolved: 'Resolved',
+  filterAll: 'All',
+  groupNeedsCheck: 'Needs check',
+  removeResolved: 'Delete resolved',
+  noComments: 'No comments.',
   output: 'Output',
-  noOpenComments: 'Brak otwartych komentarzy',
-  copy: 'Kopiuj',
-  copied: 'Skopiowano. Zaczęła się nowa runda.',
-  copyFailed: 'Nie udało się skopiować do schowka. Runda nie została rozpoczęta.',
-  copyAnyway: 'Skopiować mimo to?',
-  showThem: 'Pokaż je',
+  noOpenComments: 'No open comments',
+  copy: 'Copy',
+  copied: 'Copied. A new round has started.',
+  copyFailed: 'Could not copy to the clipboard. The round was not started.',
+  copyAnyway: 'Copy anyway?',
+  showThem: 'Show them',
 
-  pickerTitle: 'Zmień katalog roboczy',
-  recent: 'Ostatnio używane',
-  browse: 'Przeglądaj',
-  parentDir: '.. (katalog wyżej)',
-  chooseThis: 'Wybierz ten katalog',
-  noSubdirs: 'Brak podkatalogów.',
+  pickerTitle: 'Change working directory',
+  recent: 'Recent',
+  browse: 'Browse',
+  parentDir: '.. (parent directory)',
+  chooseThis: 'Choose this directory',
+  noSubdirs: 'No subdirectories.',
 };
 
 export function needsCheckQuestion(count: number): string {
-  const lastTwo = count % 100;
-  const last = count % 10;
-  if (count === 1) return '1 komentarz z poprzedniej rundy ma zmienioną linię.';
-  if (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) {
-    return `${count} komentarze z poprzedniej rundy mają zmienioną linię.`;
-  }
-  return `${count} komentarzy z poprzedniej rundy ma zmienioną linię.`;
+  if (count === 1) return '1 comment from the previous round has a changed line.';
+  return `${count} comments from the previous round have a changed line.`;
 }
 ````
 
-- [ ] **Step 4: Utwórz `src/web/lib/frontmatter.ts`**
+- [ ] **Step 4: Create `src/web/lib/frontmatter.ts`**
 
 ````ts
 export interface FrontmatterEntry {
@@ -4170,9 +4165,9 @@ export function parseFrontmatter(lines: string[]): Frontmatter | null {
 }
 ````
 
-- [ ] **Step 5: Utwórz `src/web/lib/blocks.ts`**
+- [ ] **Step 5: Create `src/web/lib/blocks.ts`**
 
-Komentarz trafia pod najbardziej wewnętrzny blok zawierający jego linię. Linia, która nie należy do żadnego bloku (pusta, separator tabeli, płotek bloku kodu), trafia pod najbliższy blok powyżej.
+A comment goes under the innermost block that contains its line. A line that belongs to no block (blank, table separator, code block fence) goes under the nearest block above it.
 
 ````ts
 export interface BlockRange {
@@ -4200,9 +4195,9 @@ export function findBlockIndex(blocks: BlockRange[], line: number): number {
 }
 ````
 
-- [ ] **Step 6: Utwórz `src/web/lib/render.ts`**
+- [ ] **Step 6: Create `src/web/lib/render.ts`**
 
-markdown-it 15 eksportuje klasę jako eksport domyślny, a typy jako eksporty nazwane (`MarkdownIt`, `RendererRule`). `token.map` to `[pierwsza linia od 0, linia za blokiem]`, więc zakres liczony od 1 to `map[0] + 1` do `map[1]`. Akapit wewnątrz zwartej listy ma `hidden: true` i nie dostaje `data-block`; komentowalny jest wtedy element listy.
+markdown-it 15 exports the class as the default export and the types as named exports (`MarkdownIt`, `RendererRule`). `token.map` is `[first line counting from 0, line after the block]`, so the 1-based range is `map[0] + 1` to `map[1]`. A paragraph inside a tight list has `hidden: true` and does not get `data-block`; the list item is the commentable element then.
 
 ````ts
 import Markdown, { type MarkdownIt, type RendererRule } from 'markdown-it';
@@ -4282,7 +4277,7 @@ export function renderMarkdown(content: string): string {
 }
 ````
 
-- [ ] **Step 7: Utwórz `src/web/lib/tree.ts`**
+- [ ] **Step 7: Create `src/web/lib/tree.ts`**
 
 ````ts
 import type { FileEntry } from '../../core/types.js';
@@ -4341,7 +4336,7 @@ export function buildTree(files: FileEntry[]): TreeNode[] {
 }
 ````
 
-- [ ] **Step 8: Utwórz `src/web/lib/route.ts`**
+- [ ] **Step 8: Create `src/web/lib/route.ts`**
 
 ````ts
 export type Tab = 'files' | 'comments';
@@ -4367,15 +4362,15 @@ export function formatRoute(route: Route): string {
 }
 ````
 
-- [ ] **Step 9: Uruchom testy i sprawdź, że przechodzą**
+- [ ] **Step 9: Run the tests and check that they pass**
 
 Run: `npx vitest run tests/web`
-Expected: PASS, 28 testów w 2 plikach.
+Expected: PASS, 28 tests in 2 files.
 
-- [ ] **Step 10: Uruchom wszystkie testy i sprawdź typy**
+- [ ] **Step 10: Run all tests and check types**
 
 Run: `npm test && npm run typecheck`
-Expected: PASS, 163 testy w 11 plikach; brak błędów typów.
+Expected: PASS, 163 tests in 11 files; no type errors.
 
 - [ ] **Step 11: Commit**
 
@@ -4386,9 +4381,9 @@ git commit -m "feat: add markdown rendering with source lines and frontend helpe
 
 ---
 
-### Task 10: Widok „Pliki”
+### Task 10: The "Files" view
 
-Po tym zadaniu narzędzie da się uruchomić: drzewo plików, panele RAW i RENDER, komentarze w obu panelach, synchronizacja przewijania. Zakładka „Komentarze”, przekazanie i zmiana katalogu dochodzą w Zadaniu 11, więc przycisk „Zmień katalog” w pustym stanie jeszcze nic nie robi.
+After this task the tool can be run: file tree, RAW and RENDER panes, comments in both panes, scroll sync. The "Comments" tab, handoff and changing the directory arrive in Task 11, so the "Change directory" button in the empty state does nothing yet.
 
 **Files:**
 - Create: `playwright.config.ts`
@@ -4414,40 +4409,40 @@ Po tym zadaniu narzędzie da się uruchomić: drzewo plików, panele RAW i RENDE
 - Create: `src/web/App.vue`
 
 **Interfaces:**
-- Consumes: API z Zadania 7; `renderMarkdown`, `findBlockIndex`, `buildTree`, `parseRoute`, `formatRoute`, `t`; typy z `src/core/types.ts`; `splitLines`.
-- Produces z `src/web/api.ts`:
-  - `class ApiError extends Error { status: number }` (`status` 0 oznacza brak połączenia)
+- Consumes: API from Task 7; `renderMarkdown`, `findBlockIndex`, `buildTree`, `parseRoute`, `formatRoute`, `t`; types from `src/core/types.ts`; `splitLines`.
+- Produces from `src/web/api.ts`:
+  - `class ApiError extends Error { status: number }` (`status` 0 means no connection)
   - `initToken(): void`
   - `api.session()`, `api.setRoot(path)`, `api.dirs(path?)`, `api.setShowIgnored(value)`, `api.files()`, `api.file(path)`, `api.comments()`, `api.addComment(file, line, text, contentHash)`, `api.patchComment(id, patch)`, `api.deleteComment(id)`, `api.deleteResolved()`, `api.handoff()`
   - `interface CommentPatch { text?: string; status?: CommentStatus; checked?: true }`
   - `openEvents(onChange: () => void, onStatus: (connected: boolean) => void): EventSource`
-- Produces z `src/web/state.ts`:
-  - `store` (reaktywny): `session`, `files`, `fileView`, `fileError`, `comments`, `route`, `focusLine`, `connected`, `showResolved`, `draft`, `error`, `notice`
+- Produces from `src/web/state.ts`:
+  - `store` (reactive): `session`, `files`, `fileView`, `fileError`, `comments`, `route`, `focusLine`, `connected`, `showResolved`, `draft`, `error`, `notice`
   - `interface Draft { line: number; pane: 'raw' | 'render'; text: string }`
   - `init(): Promise<void>`, `refresh(): Promise<void>`
   - `navigate(change: Partial<Route>): void`, `openFile(path: string, line?: number | null): void`
   - `startDraft(line: number, pane: Draft['pane']): void`, `submitDraft(text: string): Promise<void>`
   - `updateComment(id: string, patch: CommentPatch): Promise<boolean>`, `removeComment(id: string): Promise<boolean>`, `removeResolved(): Promise<boolean>`
   - `setShowIgnored(value: boolean): Promise<boolean>`, `changeRoot(path: string): Promise<boolean>`, `copyAndHandOff(): Promise<boolean>`
-- Produces z `src/web/lib/scrollSync.ts`: `topLine(pane: HTMLElement): number | null`, `scrollToLine(pane: HTMLElement, line: number): void`, `syncScroll(first: HTMLElement, second: HTMLElement): () => void`
-- Produces komponenty:
-  - `CommentForm`: props `initial: string`; zdarzenia `submit(text)`, `cancel()`, `change(text)`
+- Produces from `src/web/lib/scrollSync.ts`: `topLine(pane: HTMLElement): number | null`, `scrollToLine(pane: HTMLElement, line: number): void`, `syncScroll(first: HTMLElement, second: HTMLElement): () => void`
+- Produces components:
+  - `CommentForm`: props `initial: string`; events `submit(text)`, `cancel()`, `change(text)`
   - `CommentBadges`: props `comment: CommentView`
-  - `CommentActions`: props `comment: CommentView`, `editable?: boolean`; zdarzenie `edit()`
+  - `CommentActions`: props `comment: CommentView`, `editable?: boolean`; event `edit()`
   - `CommentCard`: props `comment: CommentView`
-  - `RawPane`, `RenderPane`: props `view: FileView`, `comments: CommentView[]`; `RenderPane` emituje `rendered()`
-  - `FileTree` (bez props), `FileTreeNode`: props `node: TreeNode`, `toggled: Set<string>`, `collapseIgnored: boolean`; zdarzenie `toggle(path)`
-  - `FilesView`: zdarzenie `change-dir()`
-- Klasy i atrybuty, na których polegają testy end-to-end: `.file-path`, `.tree-file`, `.tree-file.ignored`, `.count`, `[data-pane="raw"]`, `[data-pane="render"]`, `.raw-line`, `.raw-line.changed`, `.comment`, `.comment.resolved`, `.comment.needs-check`, `.main .empty`, `.root`.
+  - `RawPane`, `RenderPane`: props `view: FileView`, `comments: CommentView[]`; `RenderPane` emits `rendered()`
+  - `FileTree` (no props), `FileTreeNode`: props `node: TreeNode`, `toggled: Set<string>`, `collapseIgnored: boolean`; event `toggle(path)`
+  - `FilesView`: event `change-dir()`
+- Classes and attributes the end-to-end tests rely on: `.file-path`, `.tree-file`, `.tree-file.ignored`, `.count`, `[data-pane="raw"]`, `[data-pane="render"]`, `.raw-line`, `.raw-line.changed`, `.comment`, `.comment.resolved`, `.comment.needs-check`, `.main .empty`, `.root`.
 
-- [ ] **Step 1: Zainstaluj przeglądarkę dla Playwright**
+- [ ] **Step 1: Install the browser for Playwright**
 
 Run: `npx playwright install chromium`
-Expected: Chromium jest pobrany albo już obecny.
+Expected: Chromium is downloaded or already present.
 
-- [ ] **Step 2: Utwórz `tests/e2e/prepare.mjs`**
+- [ ] **Step 2: Create `tests/e2e/prepare.mjs`**
 
-Skrypt tworzy od zera katalog roboczy i katalog stanu dla jednej instancji serwera. Wariant `ignored` ma katalog roboczy ignorowany przez repozytorium nadrzędne. Wariantu `round` użyje Zadanie 11.
+The script creates the working directory and the state directory for one server instance from scratch. The `ignored` variant has a working directory that the parent repository ignores. Task 11 will use the `round` variant.
 
 ````js
 import fs from 'node:fs/promises';
@@ -4457,7 +4452,7 @@ const name = process.argv[2];
 if (name === undefined) throw new Error('usage: node tests/e2e/prepare.mjs <name>');
 
 const work = path.resolve('tests/e2e/.work', name);
-const guide = ['# Przewodnik', '', 'Uruchom `npm start`.', '', '- krok pierwszy', '- krok drugi', ''].join('\n');
+const guide = ['# Guide', '', 'Run `npm start`.', '', '- first step', '- second step', ''].join('\n');
 
 await fs.rm(work, { recursive: true, force: true });
 await fs.mkdir(path.join(work, 'root/docs'), { recursive: true });
@@ -4465,7 +4460,7 @@ await fs.mkdir(path.join(work, 'home'), { recursive: true });
 await fs.writeFile(path.join(work, 'root/docs/guide.md'), guide);
 
 if (name === 'comments') {
-  await fs.writeFile(path.join(work, 'root/docs/Plan wdrożenia #2.md'), '# Plan\n\nTreść planu.\n');
+  await fs.writeFile(path.join(work, 'root/docs/Rollout plan café #2.md'), '# Plan\n\nPlan contents.\n');
 }
 
 if (name === 'ignored') {
@@ -4474,9 +4469,9 @@ if (name === 'ignored') {
 }
 ````
 
-- [ ] **Step 3: Utwórz `playwright.config.ts`**
+- [ ] **Step 3: Create `playwright.config.ts`**
 
-Każdy plik testów ma własną instancję serwera, żeby testy nie dzieliły komentarzy.
+Each test file has its own server instance so that tests do not share comments.
 
 ````ts
 import path from 'node:path';
@@ -4506,9 +4501,9 @@ export default defineConfig({
 });
 ````
 
-- [ ] **Step 4: Napisz testy end-to-end, które nie przechodzą**
+- [ ] **Step 4: Write the end-to-end tests that fail**
 
-Utwórz `tests/e2e/comments.spec.ts`:
+Create `tests/e2e/comments.spec.ts`:
 
 ````ts
 import fs from 'node:fs/promises';
@@ -4517,7 +4512,7 @@ import { expect, test } from '@playwright/test';
 
 const ROOT = path.resolve('tests/e2e/.work/comments/root');
 const GUIDE = path.join(ROOT, 'docs/guide.md');
-const PLAN = 'docs/Plan wdrożenia #2.md';
+const PLAN = 'docs/Rollout plan café #2.md';
 
 test.use({ baseURL: 'http://127.0.0.1:4599' });
 
@@ -4528,39 +4523,39 @@ test('comments from both panes are shared, editable and persistent', async ({ pa
 
   const raw = page.locator('[data-pane="raw"]');
   const render = page.locator('[data-pane="render"]');
-  const field = page.getByPlaceholder('Treść komentarza');
+  const field = page.getByPlaceholder('Comment text');
 
   await test.step('Esc cancels a draft and an empty comment cannot be saved', async () => {
     await raw.locator('.raw-line').nth(0).hover();
-    await raw.getByRole('button', { name: 'Dodaj komentarz: 1', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Zapisz' })).toBeDisabled();
+    await raw.getByRole('button', { name: 'Add comment: 1', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled();
     await page.keyboard.press('Escape');
     await expect(field).toHaveCount(0);
   });
 
   await test.step('a comment added in the raw pane shows in both panes', async () => {
     await raw.locator('.raw-line').nth(2).hover();
-    await raw.getByRole('button', { name: 'Dodaj komentarz: 3', exact: true }).click();
-    await field.fill('podaj komendę npx');
+    await raw.getByRole('button', { name: 'Add comment: 3', exact: true }).click();
+    await field.fill('give the npx command');
     await page.keyboard.press('ControlOrMeta+Enter');
     await expect(raw.locator('.comment')).toHaveCount(1);
-    await expect(render.locator('.comment')).toHaveText(/podaj komendę npx/);
+    await expect(render.locator('.comment')).toHaveText(/give the npx command/);
   });
 
   await test.step('a comment added on a rendered block lands on its source line', async () => {
-    await render.locator('li', { hasText: 'krok drugi' }).hover();
-    await render.getByRole('button', { name: 'Dodaj komentarz: 6', exact: true }).click();
-    await field.fill('rozwiń ten krok');
-    await page.getByRole('button', { name: 'Zapisz' }).click();
+    await render.locator('li', { hasText: 'second step' }).hover();
+    await render.getByRole('button', { name: 'Add comment: 6', exact: true }).click();
+    await field.fill('expand this step');
+    await page.getByRole('button', { name: 'Save' }).click();
     await expect(raw.locator('.comment')).toHaveCount(2);
     await expect(page.locator('.tree-file', { hasText: 'guide.md' }).locator('.count')).toHaveText('2');
   });
 
   await test.step('editing changes the text in both panes', async () => {
-    await raw.locator('.comment').first().getByRole('button', { name: 'Edytuj' }).click();
-    await raw.locator('.comment').first().getByPlaceholder('Treść komentarza').fill('podaj komendę npx docsreview');
+    await raw.locator('.comment').first().getByRole('button', { name: 'Edit' }).click();
+    await raw.locator('.comment').first().getByPlaceholder('Comment text').fill('give the npx docsreview command');
     await page.keyboard.press('ControlOrMeta+Enter');
-    await expect(render.locator('.comment').first()).toContainText('podaj komendę npx docsreview');
+    await expect(render.locator('.comment').first()).toContainText('give the npx docsreview command');
   });
 
   await test.step('comments survive a reload', async () => {
@@ -4570,11 +4565,11 @@ test('comments from both panes are shared, editable and persistent', async ({ pa
   });
 
   await test.step('a resolved comment is hidden until resolved comments are shown', async () => {
-    await raw.locator('.comment').first().getByRole('button', { name: 'Rozwiąż' }).click();
+    await raw.locator('.comment').first().getByRole('button', { name: 'Resolve' }).click();
     await expect(raw.locator('.comment')).toHaveCount(1);
-    await page.getByLabel('Pokaż rozwiązane').check();
-    await expect(raw.locator('.comment.resolved')).toContainText('rozwiązany');
-    await raw.locator('.comment.resolved').getByRole('button', { name: 'Usuń' }).click();
+    await page.getByLabel('Show resolved').check();
+    await expect(raw.locator('.comment.resolved')).toContainText('resolved');
+    await raw.locator('.comment.resolved').getByRole('button', { name: 'Delete' }).click();
     await expect(raw.locator('.comment')).toHaveCount(1);
   });
 });
@@ -4583,54 +4578,54 @@ test('a draft is not lost when files change while typing', async ({ page }) => {
   await page.goto('/?token=e2e');
   await page.locator('.tree-file', { hasText: 'guide.md' }).click();
   const render = page.locator('[data-pane="render"]');
-  const field = page.getByPlaceholder('Treść komentarza');
+  const field = page.getByPlaceholder('Comment text');
 
-  await render.locator('li', { hasText: 'krok pierwszy' }).hover();
-  await render.getByRole('button', { name: 'Dodaj komentarz: 5', exact: true }).click();
-  await field.fill('w trakcie pisania');
+  await render.locator('li', { hasText: 'first step' }).hover();
+  await render.getByRole('button', { name: 'Add comment: 5', exact: true }).click();
+  await field.fill('while typing');
 
-  await fs.writeFile(path.join(ROOT, 'docs/later.md'), '# Później\n');
+  await fs.writeFile(path.join(ROOT, 'docs/later.md'), '# Later\n');
   await expect(page.locator('.tree-file', { hasText: 'later.md' })).toBeVisible();
-  await expect(field).toHaveValue('w trakcie pisania');
+  await expect(field).toHaveValue('while typing');
 
   const original = await fs.readFile(GUIDE, 'utf8');
-  await fs.writeFile(GUIDE, `Nowa pierwsza linia.\n\n${original}`);
-  await expect(render.locator('p', { hasText: 'Nowa pierwsza linia.' })).toBeVisible();
-  await expect(field).toHaveValue('w trakcie pisania');
+  await fs.writeFile(GUIDE, `New first line.\n\n${original}`);
+  await expect(render.locator('p', { hasText: 'New first line.' })).toBeVisible();
+  await expect(field).toHaveValue('while typing');
 
   await fs.writeFile(GUIDE, original);
-  await expect(render.locator('p', { hasText: 'Nowa pierwsza linia.' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Zapisz' }).click();
-  await expect(render.locator('.comment', { hasText: 'w trakcie pisania' })).toBeVisible();
+  await expect(render.locator('p', { hasText: 'New first line.' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(render.locator('.comment', { hasText: 'while typing' })).toBeVisible();
 });
 
 test('saving a comment on a file that just changed asks to check the line', async ({ page }) => {
   await page.goto('/?token=e2e');
   await page.locator('.tree-file', { hasText: 'guide.md' }).click();
   const raw = page.locator('[data-pane="raw"]');
-  const field = page.getByPlaceholder('Treść komentarza');
+  const field = page.getByPlaceholder('Comment text');
 
   await raw.locator('.raw-line').nth(0).hover();
-  await raw.getByRole('button', { name: 'Dodaj komentarz: 1', exact: true }).click();
-  await field.fill('tytuł do zmiany');
+  await raw.getByRole('button', { name: 'Add comment: 1', exact: true }).click();
+  await field.fill('title to change');
 
   await page.route(/\/api\/file\?/, (route) => route.abort());
   const original = await fs.readFile(GUIDE, 'utf8');
-  await fs.writeFile(GUIDE, `${original}\nDopisana linia.\n`);
-  await expect(page.getByRole('alert')).toContainText('Brak połączenia');
+  await fs.writeFile(GUIDE, `${original}\nAppended line.\n`);
+  await expect(page.getByRole('alert')).toContainText('No connection');
   await page.unroute(/\/api\/file\?/);
-  await page.getByRole('button', { name: 'Zapisz' }).click();
+  await page.getByRole('button', { name: 'Save' }).click();
 
-  await expect(page.getByRole('alert')).toContainText('Plik zmienił się w trakcie pisania');
-  await expect(field).toHaveValue('tytuł do zmiany');
+  await expect(page.getByRole('alert')).toContainText('The file changed while you were typing');
+  await expect(field).toHaveValue('title to change');
   await expect(raw.locator('.raw-line')).toHaveCount(8);
-  await page.getByRole('button', { name: 'Zapisz' }).click();
-  await expect(raw.locator('.comment', { hasText: 'tytuł do zmiany' })).toBeVisible();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(raw.locator('.comment', { hasText: 'title to change' })).toBeVisible();
 });
 
-test('a file name with spaces, Polish letters and a hash sign opens and survives a reload', async ({ page }) => {
+test('a file name with spaces, accented letters and a hash sign opens and survives a reload', async ({ page }) => {
   await page.goto('/?token=e2e');
-  await page.locator('.tree-file', { hasText: 'Plan wdrożenia #2.md' }).click();
+  await page.locator('.tree-file', { hasText: 'Rollout plan café #2.md' }).click();
   await expect(page.locator('.file-path')).toHaveText(PLAN);
   await expect(page.locator('[data-pane="render"] h1')).toHaveText('Plan');
 
@@ -4638,12 +4633,12 @@ test('a file name with spaces, Polish letters and a hash sign opens and survives
   await expect(page.locator('.file-path')).toHaveText(PLAN);
 
   await fs.rm(path.join(ROOT, PLAN));
-  await expect(page.locator('.main .empty')).toHaveText('Plik nie istnieje.');
-  await expect(page.locator('.tree-file', { hasText: 'Plan wdrożenia #2.md' })).toHaveCount(0);
+  await expect(page.locator('.main .empty')).toHaveText('The file does not exist.');
+  await expect(page.locator('.tree-file', { hasText: 'Rollout plan café #2.md' })).toHaveCount(0);
 });
 ````
 
-Utwórz `tests/e2e/ignored.spec.ts`:
+Create `tests/e2e/ignored.spec.ts`:
 
 ````ts
 import { expect, test } from '@playwright/test';
@@ -4652,21 +4647,21 @@ test.use({ baseURL: 'http://127.0.0.1:4600' });
 
 test('a working directory that git ignores points to the show-ignored switch', async ({ page }) => {
   await page.goto('/?token=e2e');
-  await expect(page.locator('.main .empty')).toContainText('Brak plików .md w tym katalogu.');
-  await expect(page.locator('.main .empty')).toContainText('Pokaż ignorowane');
+  await expect(page.locator('.main .empty')).toContainText('No .md files in this directory.');
+  await expect(page.locator('.main .empty')).toContainText('Show ignored');
 
-  await page.getByLabel('Pokaż ignorowane').check();
+  await page.getByLabel('Show ignored').check();
   await expect(page.locator('.tree-file.ignored', { hasText: 'guide.md' })).toBeVisible();
   await expect(page.locator('.file-path')).toHaveText('docs/guide.md');
 });
 ````
 
-- [ ] **Step 5: Uruchom testy i sprawdź, że nie przechodzą**
+- [ ] **Step 5: Run the tests and check that they fail**
 
 Run: `npm run test:e2e`
-Expected: FAIL już przy budowaniu: `vite build` nie ma jeszcze konfiguracji ani pliku `index.html`.
+Expected: FAIL already at build time: `vite build` has no config or `index.html` yet.
 
-- [ ] **Step 6: Utwórz `vite.config.ts`**
+- [ ] **Step 6: Create `vite.config.ts`**
 
 ````ts
 import { defineConfig } from 'vite';
@@ -4680,11 +4675,11 @@ export default defineConfig({
 });
 ````
 
-- [ ] **Step 7: Utwórz `src/web/index.html`**
+- [ ] **Step 7: Create `src/web/index.html`**
 
 ````html
 <!doctype html>
-<html lang="pl">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -4698,7 +4693,7 @@ export default defineConfig({
 </html>
 ````
 
-- [ ] **Step 8: Utwórz `src/web/main.ts`**
+- [ ] **Step 8: Create `src/web/main.ts`**
 
 ````ts
 import { createApp } from 'vue';
@@ -4708,7 +4703,7 @@ import './style.css';
 createApp(App).mount('#app');
 ````
 
-- [ ] **Step 9: Utwórz `src/web/style.css`**
+- [ ] **Step 9: Create `src/web/style.css`**
 
 ````css
 :root {
@@ -5433,9 +5428,9 @@ button.primary:hover:not(:disabled) {
 }
 ````
 
-- [ ] **Step 10: Utwórz `src/web/api.ts`**
+- [ ] **Step 10: Create `src/web/api.ts`**
 
-Każdy dostęp do `sessionStorage` jest w `try/catch`, bo w trybie prywatnym może rzucić wyjątek.
+Every access to `sessionStorage` is wrapped in `try/catch`, because it can throw in private mode.
 
 ````ts
 import type {
@@ -5523,9 +5518,9 @@ export function openEvents(onChange: () => void, onStatus: (connected: boolean) 
 }
 ````
 
-- [ ] **Step 11: Utwórz `src/web/state.ts`**
+- [ ] **Step 11: Create `src/web/state.ts`**
 
-`navigate` zmienia stan od razu i dopiero potem hash adresu, więc zdarzenie `hashchange` po własnej nawigacji nie ładuje pliku drugi raz. Tekst szkicu komentarza jest trzymany w `store.draft.text`, żeby przetrwał przebudowanie panelu RENDER po zmianie pliku.
+`navigate` changes the state immediately and only then the URL hash, so the `hashchange` event after our own navigation does not load the file a second time. The comment draft text is kept in `store.draft.text` so that it survives the RENDER pane being rebuilt after a file change.
 
 ````ts
 import { reactive } from 'vue';
@@ -5747,7 +5742,7 @@ export async function copyAndHandOff(): Promise<boolean> {
 }
 ````
 
-- [ ] **Step 12: Utwórz `src/web/lib/scrollSync.ts`**
+- [ ] **Step 12: Create `src/web/lib/scrollSync.ts`**
 
 ````ts
 const SUPPRESS_MS = 150;
@@ -5825,7 +5820,7 @@ export function syncScroll(first: HTMLElement, second: HTMLElement): () => void 
 }
 ````
 
-- [ ] **Step 13: Utwórz `src/web/components/CommentForm.vue`**
+- [ ] **Step 13: Create `src/web/components/CommentForm.vue`**
 
 ````vue
 <script setup lang="ts">
@@ -5875,7 +5870,7 @@ function onKeydown(event: KeyboardEvent): void {
 </template>
 ````
 
-- [ ] **Step 14: Utwórz `src/web/components/CommentBadges.vue`**
+- [ ] **Step 14: Create `src/web/components/CommentBadges.vue`**
 
 ````vue
 <script setup lang="ts">
@@ -5896,7 +5891,7 @@ defineProps<{ comment: CommentView }>();
 </template>
 ````
 
-- [ ] **Step 15: Utwórz `src/web/components/CommentActions.vue`**
+- [ ] **Step 15: Create `src/web/components/CommentActions.vue`**
 
 ````vue
 <script setup lang="ts">
@@ -5935,7 +5930,7 @@ const emit = defineEmits<{ edit: [] }>();
 </template>
 ````
 
-- [ ] **Step 16: Utwórz `src/web/components/CommentCard.vue`**
+- [ ] **Step 16: Create `src/web/components/CommentCard.vue`**
 
 ````vue
 <script setup lang="ts">
@@ -5968,7 +5963,7 @@ async function saveEdit(text: string): Promise<void> {
 </template>
 ````
 
-- [ ] **Step 17: Utwórz `src/web/components/RawPane.vue`**
+- [ ] **Step 17: Create `src/web/components/RawPane.vue`**
 
 ````vue
 <script setup lang="ts">
@@ -6038,9 +6033,9 @@ function setDraftText(text: string): void {
 </template>
 ````
 
-- [ ] **Step 18: Utwórz `src/web/components/RenderPane.vue`**
+- [ ] **Step 18: Create `src/web/components/RenderPane.vue`**
 
-HTML z `renderMarkdown` jest wstawiany przez `innerHTML`, a nie `v-html`, żeby komponent sam decydował, kiedy go wymienić. Pod blokami powstają puste elementy `.comment-slot`, do których `Teleport` wstawia komentarze i formularz. Przebudowa następuje tylko wtedy, gdy zmieni się treść pliku, zmienione linie, komentarze albo pozycja szkicu.
+The HTML from `renderMarkdown` is inserted via `innerHTML` rather than `v-html`, so the component itself decides when to replace it. Empty `.comment-slot` elements are created under the blocks, and `Teleport` puts the comments and the form into them. A rebuild happens only when the file content, the changed lines, the comments or the draft position change.
 
 ````vue
 <script setup lang="ts">
@@ -6194,7 +6189,7 @@ onMounted(rebuild);
 </template>
 ````
 
-- [ ] **Step 19: Utwórz `src/web/components/FileTreeNode.vue`**
+- [ ] **Step 19: Create `src/web/components/FileTreeNode.vue`**
 
 ````vue
 <script setup lang="ts">
@@ -6241,7 +6236,7 @@ const collapsed = computed(() => props.toggled.has(props.node.path) !== collapse
 </template>
 ````
 
-- [ ] **Step 20: Utwórz `src/web/components/FileTree.vue`**
+- [ ] **Step 20: Create `src/web/components/FileTree.vue`**
 
 ````vue
 <script setup lang="ts">
@@ -6317,7 +6312,7 @@ watch(
 </template>
 ````
 
-- [ ] **Step 21: Utwórz `src/web/components/FilesView.vue`**
+- [ ] **Step 21: Create `src/web/components/FilesView.vue`**
 
 ````vue
 <script setup lang="ts">
@@ -6410,9 +6405,9 @@ onBeforeUnmount(() => stopSync?.());
 </template>
 ````
 
-- [ ] **Step 22: Utwórz `src/web/App.vue`**
+- [ ] **Step 22: Create `src/web/App.vue`**
 
-To wersja bez zakładek; Zadanie 11 zastąpi ten plik pełną wersją.
+This is the version without tabs; Task 11 replaces this file with the full version.
 
 ````vue
 <script setup lang="ts">
@@ -6440,20 +6435,20 @@ onMounted(init);
 </template>
 ````
 
-- [ ] **Step 23: Sprawdź typy**
+- [ ] **Step 23: Check types**
 
 Run: `npm run typecheck`
-Expected: brak błędów.
+Expected: no errors.
 
-- [ ] **Step 24: Uruchom testy end-to-end i sprawdź, że przechodzą**
+- [ ] **Step 24: Run the end-to-end tests and check that they pass**
 
 Run: `npm run test:e2e`
-Expected: PASS, 5 testów (4 w `comments.spec.ts`, 1 w `ignored.spec.ts`).
+Expected: PASS, 5 tests (4 in `comments.spec.ts`, 1 in `ignored.spec.ts`).
 
-- [ ] **Step 25: Uruchom testy jednostkowe**
+- [ ] **Step 25: Run the unit tests**
 
 Run: `npm test`
-Expected: PASS, 163 testy.
+Expected: PASS, 163 tests.
 
 - [ ] **Step 26: Commit**
 
@@ -6464,27 +6459,27 @@ git commit -m "feat: add files view with comments in raw and rendered panes"
 
 ---
 
-### Task 11: Widok „Komentarze”, przekazanie i zmiana katalogu
+### Task 11: The "Comments" view, handoff and changing the directory
 
 **Files:**
 - Create: `src/web/components/CommentRow.vue`
 - Create: `src/web/components/CommentsView.vue`
 - Create: `src/web/components/DirPicker.vue`
-- Modify: `src/web/App.vue` (cały plik)
-- Modify: `playwright.config.ts` (cały plik)
+- Modify: `src/web/App.vue` (whole file)
+- Modify: `playwright.config.ts` (whole file)
 - Test: `tests/e2e/round.spec.ts`
 - Create: `README.md`
 
 **Interfaces:**
-- Consumes: `store`, `openFile`, `navigate`, `init`, `copyAndHandOff`, `removeResolved`, `changeRoot` z `src/web/state.ts`; `api.dirs`; `CommentActions`, `CommentBadges`, `FilesView`; `needsCheckQuestion`, `t`.
+- Consumes: `store`, `openFile`, `navigate`, `init`, `copyAndHandOff`, `removeResolved`, `changeRoot` from `src/web/state.ts`; `api.dirs`; `CommentActions`, `CommentBadges`, `FilesView`; `needsCheckQuestion`, `t`.
 - Produces:
   - `CommentRow`: props `comment: CommentView`
-  - `CommentsView` (bez props)
-  - `DirPicker`: zdarzenie `close()`
-  - pełny `App.vue` z zakładkami „Pliki” i „Komentarze (N)”
-- Klasy, na których polegają testy end-to-end: `.output`, `.badge.handed-off`, `.needs-check-group`, `.comment-row`, `.comment-row-main`, `.dir-current`.
+  - `CommentsView` (no props)
+  - `DirPicker`: event `close()`
+  - full `App.vue` with the "Files" and "Comments (N)" tabs
+- Classes the end-to-end tests rely on: `.output`, `.badge.handed-off`, `.needs-check-group`, `.comment-row`, `.comment-row-main`, `.dir-current`.
 
-- [ ] **Step 1: Zastąp `playwright.config.ts`** (dochodzi instancja `round`)
+- [ ] **Step 1: Replace `playwright.config.ts`** (adds the `round` instance)
 
 ````ts
 import path from 'node:path';
@@ -6515,9 +6510,9 @@ export default defineConfig({
 });
 ````
 
-- [ ] **Step 2: Napisz test end-to-end, który nie przechodzi**
+- [ ] **Step 2: Write the end-to-end test that fails**
 
-Utwórz `tests/e2e/round.spec.ts`:
+Create `tests/e2e/round.spec.ts`:
 
 ````ts
 import fs from 'node:fs/promises';
@@ -6525,7 +6520,7 @@ import path from 'node:path';
 import { expect, test } from '@playwright/test';
 
 const ROOT = path.resolve('tests/e2e/.work/round/root');
-const FIRST_OUTPUT = '### docs/guide.md:3 > podaj komendę npx\n\n### docs/guide.md:6 > rozwiń ten krok';
+const FIRST_OUTPUT = '### docs/guide.md:3 > give the npx command\n\n### docs/guide.md:6 > expand this step';
 
 test.use({ baseURL: 'http://127.0.0.1:4601' });
 
@@ -6538,30 +6533,30 @@ test('a full review round', async ({ page }) => {
 
   await test.step('comment on a line in the raw pane', async () => {
     await raw.locator('.raw-line').nth(2).hover();
-    await raw.getByRole('button', { name: 'Dodaj komentarz: 3', exact: true }).click();
-    await page.getByPlaceholder('Treść komentarza').fill('podaj komendę npx');
+    await raw.getByRole('button', { name: 'Add comment: 3', exact: true }).click();
+    await page.getByPlaceholder('Comment text').fill('give the npx command');
     await page.keyboard.press('ControlOrMeta+Enter');
     await expect(raw.locator('.comment')).toHaveCount(1);
     await expect(render.locator('.comment')).toHaveCount(1);
   });
 
   await test.step('comment on a block in the render pane', async () => {
-    await render.locator('li', { hasText: 'krok drugi' }).hover();
-    await render.getByRole('button', { name: 'Dodaj komentarz: 6', exact: true }).click();
-    await page.getByPlaceholder('Treść komentarza').fill('rozwiń ten krok');
-    await page.getByRole('button', { name: 'Zapisz' }).click();
+    await render.locator('li', { hasText: 'second step' }).hover();
+    await render.getByRole('button', { name: 'Add comment: 6', exact: true }).click();
+    await page.getByPlaceholder('Comment text').fill('expand this step');
+    await page.getByRole('button', { name: 'Save' }).click();
     await expect(raw.locator('.comment')).toHaveCount(2);
     await expect(render.locator('.comment')).toHaveCount(2);
   });
 
   const output = page.getByRole('textbox', { name: 'Output' });
-  const copy = page.locator('.output').getByRole('button', { name: 'Kopiuj' });
+  const copy = page.locator('.output').getByRole('button', { name: 'Copy' });
 
   await test.step('copy the output, which starts a round', async () => {
-    await page.getByRole('button', { name: 'Komentarze (2)' }).click();
+    await page.getByRole('button', { name: 'Comments (2)' }).click();
     await expect(output).toHaveValue(FIRST_OUTPUT);
     await copy.click();
-    await expect(page.getByRole('status')).toHaveText('Skopiowano. Zaczęła się nowa runda.');
+    await expect(page.getByRole('status')).toHaveText('Copied. A new round has started.');
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(FIRST_OUTPUT);
     await expect(page.locator('.badge.handed-off')).toHaveCount(2);
   });
@@ -6569,65 +6564,65 @@ test('a full review round', async ({ page }) => {
   await test.step('the agent changes one file and adds another', async () => {
     await fs.writeFile(
       path.join(ROOT, 'docs/guide.md'),
-      ['# Przewodnik', '', 'Uruchom `npx docsreview`.', '', '- krok pierwszy', '- krok drugi', ''].join('\n'),
+      ['# Guide', '', 'Run `npx docsreview`.', '', '- first step', '- second step', ''].join('\n'),
     );
-    await fs.writeFile(path.join(ROOT, 'docs/new.md'), '# Nowy\n');
+    await fs.writeFile(path.join(ROOT, 'docs/new.md'), '# New\n');
     await expect(page.locator('.needs-check-group .comment-row')).toHaveCount(1);
-    await expect(page.locator('.needs-check-group')).toContainText('linia zmieniona');
+    await expect(page.locator('.needs-check-group')).toContainText('line changed');
   });
 
   await test.step('copying again asks about comments that need a check', async () => {
     await copy.click();
     const dialog = page.getByRole('dialog');
-    await expect(dialog).toContainText('1 komentarz z poprzedniej rundy ma zmienioną linię. Skopiować mimo to?');
-    await dialog.getByRole('button', { name: 'Pokaż je' }).click();
+    await expect(dialog).toContainText('1 comment from the previous round has a changed line. Copy anyway?');
+    await dialog.getByRole('button', { name: 'Show them' }).click();
     await expect(dialog).toHaveCount(0);
   });
 
   await test.step('the files view shows what changed in this round', async () => {
     await page.locator('.needs-check-group .comment-row-main').click();
-    await expect(page.locator('.tree-file', { hasText: 'guide.md' }).locator('.badge')).toHaveText('zmieniony');
-    await expect(page.locator('.tree-file', { hasText: 'new.md' }).locator('.badge')).toHaveText('nowy');
+    await expect(page.locator('.tree-file', { hasText: 'guide.md' }).locator('.badge')).toHaveText('changed');
+    await expect(page.locator('.tree-file', { hasText: 'new.md' }).locator('.badge')).toHaveText('new');
     await expect(raw.locator('.raw-line.changed')).toHaveCount(1);
-    await expect(render.locator('p.changed')).toHaveText('Uruchom npx docsreview.');
+    await expect(render.locator('p.changed')).toHaveText('Run npx docsreview.');
     const card = raw.locator('.comment.needs-check');
-    await expect(card).toContainText('było: Uruchom `npm start`.');
-    await card.getByRole('button', { name: 'Rozwiąż' }).click();
+    await expect(card).toContainText('was: Run `npm start`.');
+    await card.getByRole('button', { name: 'Resolve' }).click();
     await expect(raw.locator('.comment')).toHaveCount(1);
   });
 
   await test.step('the resolved comment is gone from the output', async () => {
-    await page.getByRole('button', { name: 'Komentarze (1)' }).click();
-    await expect(output).toHaveValue('### docs/guide.md:6 > rozwiń ten krok');
+    await page.getByRole('button', { name: 'Comments (1)' }).click();
+    await expect(output).toHaveValue('### docs/guide.md:6 > expand this step');
   });
 });
 
 test('the working directory can be changed and restored from the recent list', async ({ page }) => {
   await page.goto('/?token=e2e');
-  await page.getByRole('button', { name: 'Zmień katalog' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Zmień katalog roboczy' });
+  await page.getByRole('button', { name: 'Change directory' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Change working directory' });
 
   await dialog.getByRole('button', { name: 'docs/', exact: true }).click();
   await expect(dialog.locator('.dir-current')).toHaveText(path.join(ROOT, 'docs'));
-  await dialog.getByRole('button', { name: 'Wybierz ten katalog' }).click();
+  await dialog.getByRole('button', { name: 'Select this directory' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('.root')).toHaveText(path.join(ROOT, 'docs'));
   await expect(page.locator('.file-path')).toHaveText('guide.md');
-  await expect(page.getByRole('button', { name: 'Komentarze (0)' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Comments (0)' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Zmień katalog' }).click();
+  await page.getByRole('button', { name: 'Change directory' }).click();
   await dialog.getByRole('button', { name: ROOT, exact: true }).click();
   await expect(page.locator('.root')).toHaveText(ROOT);
   await expect(page.locator('.file-path')).toHaveText('docs/guide.md');
 });
 ````
 
-- [ ] **Step 3: Uruchom test i sprawdź, że nie przechodzi**
+- [ ] **Step 3: Run the test and check that it fails**
 
 Run: `npm run test:e2e -- tests/e2e/round.spec.ts`
-Expected: FAIL, bo strona nie ma przycisku „Komentarze (2)” ani „Zmień katalog”.
+Expected: FAIL, because the page has no "Comments (2)" or "Change directory" button.
 
-- [ ] **Step 4: Utwórz `src/web/components/CommentRow.vue`**
+- [ ] **Step 4: Create `src/web/components/CommentRow.vue`**
 
 ````vue
 <script setup lang="ts">
@@ -6655,9 +6650,9 @@ function open(): void {
 </template>
 ````
 
-- [ ] **Step 5: Utwórz `src/web/components/CommentsView.vue`**
+- [ ] **Step 5: Create `src/web/components/CommentsView.vue`**
 
-Pierwsze kliknięcie „Kopiuj” przy komentarzach do sprawdzenia otwiera pytanie; kopiowanie następuje dopiero po kliknięciu „Kopiuj” w pytaniu. Samo kopiowanie i zapis przekazania robi `copyAndHandOff` ze `state.ts`: najpierw schowek, potem `POST /api/handoff`.
+The first click on "Copy" with comments to check opens the question; copying happens only after clicking "Copy" in the question. `copyAndHandOff` from `state.ts` does the copying and records the handoff: clipboard first, then `POST /api/handoff`.
 
 ````vue
 <script setup lang="ts">
@@ -6774,7 +6769,7 @@ async function showThem(): Promise<void> {
 </template>
 ````
 
-- [ ] **Step 6: Utwórz `src/web/components/DirPicker.vue`**
+- [ ] **Step 6: Create `src/web/components/DirPicker.vue`**
 
 ````vue
 <script setup lang="ts">
@@ -6860,7 +6855,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 </template>
 ````
 
-- [ ] **Step 7: Zastąp `src/web/App.vue`**
+- [ ] **Step 7: Replace `src/web/App.vue`**
 
 ````vue
 <script setup lang="ts">
@@ -6917,34 +6912,34 @@ onMounted(init);
 </template>
 ````
 
-- [ ] **Step 8: Sprawdź typy**
+- [ ] **Step 8: Check types**
 
 Run: `npm run typecheck`
-Expected: brak błędów.
+Expected: no errors.
 
-- [ ] **Step 9: Uruchom wszystkie testy end-to-end**
+- [ ] **Step 9: Run all end-to-end tests**
 
 Run: `npm run test:e2e`
-Expected: PASS, 7 testów w 3 plikach.
+Expected: PASS, 7 tests in 3 files.
 
-- [ ] **Step 10: Uruchom testy jednostkowe**
+- [ ] **Step 10: Run the unit tests**
 
 Run: `npm test`
-Expected: PASS, 163 testy.
+Expected: PASS, 163 tests.
 
-- [ ] **Step 11: Utwórz `README.md`**
+- [ ] **Step 11: Create `README.md`**
 
 ````markdown
 # DocsReview
 
-Lokalne narzędzie do review plików Markdown pisanych dla agentów AI i przez agentów (skille, dokumentacja, ADR, specyfikacje). Pokazuje surowy markdown obok wersji wyrenderowanej, pozwala komentować linie i generuje output do wklejenia agentowi.
+A local tool for reviewing Markdown files written for and by AI agents (skills, documentation, ADRs, specifications). It shows raw markdown next to the rendered version, lets you comment on lines, and generates output to paste to the agent.
 
-## Wymagania
+## Requirements
 
-- Node.js 20.19 lub nowszy do uruchamiania.
-- Node.js 22.12 lub nowszy do pracy nad projektem (wymaga tego Vitest).
+- Node.js 20.19 or newer to run it.
+- Node.js 22.12 or newer to work on the project (Vitest requires it).
 
-## Instalacja
+## Installation
 
 ```sh
 npm install
@@ -6952,79 +6947,79 @@ npm run build
 npm link
 ```
 
-## Uruchomienie
+## Running
 
-Uruchom narzędzie w tym samym katalogu, w którym pracuje agent, bo ścieżki w outpucie są względne do katalogu roboczego:
-
-```sh
-docsreview [katalog] [--port <n>] [--no-open]
-```
-
-- `katalog`: katalog roboczy; domyślnie bieżący.
-- `--port <n>`: port serwera; domyślnie 4477, a gdy jest zajęty, kolejny wolny.
-- `--no-open`: nie otwieraj przeglądarki.
-
-Serwer nasłuchuje tylko na `127.0.0.1` i wypisuje adres z tokenem. Bez tokenu API nie odpowiada.
-
-## Jak wygląda runda
-
-1. W zakładce „Pliki” dodajesz komentarze do linii w panelu RAW albo do bloków w panelu RENDER.
-2. W zakładce „Komentarze” klikasz „Kopiuj” i wklejasz output agentowi. To jest przekazanie: zaczyna nową rundę.
-3. Agent zmienia pliki. Drzewo oznacza pliki zmienione i nowe, a zmienione linie są podświetlone.
-4. Komentarze, których linia się zmieniła, trafiają do grupy „Do sprawdzenia”. Każdy rozwiązujesz, edytujesz albo oznaczasz jako nadal aktualny.
-5. Kolejne „Kopiuj” zaczyna następną rundę.
-
-Format outputu:
-
-```
-### docs/adr/0001-storage.md:8 > uzasadnij wybór
-```
-
-## Które pliki widać
-
-Narzędzie pokazuje pliki `.md`, których git nie ignoruje. Przełącznik „Pokaż ignorowane” nad drzewem odsłania pozostałe. Katalogi `.git` i `node_modules` są pomijane zawsze.
-
-## Gdzie są dane
-
-Komentarze i migawki plików leżą w `~/.docsreview/`, osobno dla każdego katalogu roboczego. Recenzowane pliki nie są nigdy modyfikowane.
-
-## Rozwój
+Run the tool in the same directory the agent works in, because the paths in the output are relative to the working directory:
 
 ```sh
-npm test            # testy jednostkowe i integracyjne
-npm run test:e2e    # budowanie i testy end-to-end (Playwright)
+docsreview [directory] [--port <n>] [--no-open]
+```
+
+- `directory`: the working directory; defaults to the current one.
+- `--port <n>`: server port; defaults to 4477, and if that is taken, the next free one.
+- `--no-open`: do not open the browser.
+
+The server listens only on `127.0.0.1` and prints the address with the token. Without the token the API does not respond.
+
+## What a round looks like
+
+1. In the "Files" tab you add comments to lines in the RAW pane or to blocks in the RENDER pane.
+2. In the "Comments" tab you click "Copy" and paste the output to the agent. That is the handoff: it starts a new round.
+3. The agent changes files. The tree marks changed and new files, and changed lines are highlighted.
+4. Comments whose line changed go to the "Needs check" group. You resolve each one, edit it, or mark it as still valid.
+5. The next "Copy" starts the following round.
+
+Output format:
+
+```
+### docs/adr/0001-storage.md:8 > justify the choice
+```
+
+## Which files are shown
+
+The tool shows `.md` files that git does not ignore. The "Show ignored" switch above the tree reveals the rest. The `.git` and `node_modules` directories are always skipped.
+
+## Where the data lives
+
+Comments and file snapshots live in `~/.docsreview/`, separately for each working directory. Reviewed files are never modified.
+
+## Development
+
+```sh
+npm test            # unit and integration tests
+npm run test:e2e    # build and end-to-end tests (Playwright)
 npm run typecheck
 ```
 
-Przed pierwszym uruchomieniem testów end-to-end: `npx playwright install chromium`.
+Before the first run of the end-to-end tests: `npx playwright install chromium`.
 
-Tryb deweloperski to dwa procesy:
+Development mode is two processes:
 
 ```sh
-npm run dev:server -- <katalog>   # API na porcie 4477, token "dev"
-npm run dev:web                   # Vite z proxy do API
+npm run dev:server -- <directory>   # API on port 4477, token "dev"
+npm run dev:web                     # Vite with a proxy to the API
 ```
 
-Potem otwórz `http://localhost:5173/?token=dev`.
+Then open `http://localhost:5173/?token=dev`.
 
-Słownik pojęć jest w `CONTEXT.md`, a decyzje architektoniczne w `docs/adr/`.
+The glossary is in `CONTEXT.md`, and architectural decisions are in `docs/adr/`.
 ````
 
-- [ ] **Step 12: Sprawdź narzędzie ręcznie na tym repozytorium**
+- [ ] **Step 12: Check the tool manually on this repository**
 
 Run: `node dist/server/cli.js .`
-Expected: w terminalu pojawia się adres z tokenem i otwiera się przeglądarka.
+Expected: the terminal prints an address with the token and the browser opens.
 
-Sprawdź po kolei:
-1. Drzewo pokazuje `CONTEXT.md`, `README.md` i pliki z `docs/`; nie pokazuje niczego z `node_modules`.
-2. Po otwarciu `docs/superpowers/specs/2026-10-01-docsreview-design.md` tabele i bloki kodu są wyrenderowane, a przewijanie jednego panelu przesuwa drugi.
-3. Najechanie na linię w RAW i na blok w RENDER pokazuje „+”; dodany komentarz widać w obu panelach.
-4. Zakładka „Komentarze” pokazuje komentarz i output w formacie `### {ścieżka}:{linia} > {treść}`.
-5. Przełącznik „Pokaż ignorowane” odsłania pliki z `.superpowers/`, jeśli taki katalog istnieje.
-6. „Zmień katalog” otwiera okno z listą podkatalogów.
-7. Po zatrzymaniu serwera (Ctrl+C) pojawia się baner „Brak połączenia z serwerem”.
+Check in order:
+1. The tree shows `CONTEXT.md`, `README.md` and the files from `docs/`; it shows nothing from `node_modules`.
+2. After opening `docs/superpowers/specs/2026-10-01-docsreview-design.md`, tables and code blocks are rendered, and scrolling one pane scrolls the other.
+3. Hovering over a line in RAW and over a block in RENDER shows "+"; the added comment is visible in both panes.
+4. The "Comments" tab shows the comment and the output in the format `### {path}:{line} > {text}`.
+5. The "Show ignored" switch reveals files from `.superpowers/`, if such a directory exists.
+6. "Change directory" opens a window with a list of subdirectories.
+7. After stopping the server (Ctrl+C), the banner "No connection to the server" appears.
 
-Na koniec usuń testowy komentarz w interfejsie i zatrzymaj serwer.
+At the end, delete the test comment in the interface and stop the server.
 
 - [ ] **Step 13: Commit**
 

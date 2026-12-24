@@ -8,8 +8,8 @@ describe('buildOutput', () => {
   });
 
   it('formats one comment as "### path:line > text"', () => {
-    expect(buildOutput([makeView({ file: 'docs/a.md', currentLine: 8, text: 'uzasadnij wybór' })])).toBe(
-      '### docs/a.md:8 > uzasadnij wybór',
+    expect(buildOutput([makeView({ file: 'docs/a.md', currentLine: 8, text: 'justify the choice' })])).toBe(
+      '### docs/a.md:8 > justify the choice',
     );
   });
 
@@ -47,7 +47,7 @@ describe('buildOutput', () => {
   it('leaves out resolved comments and comments on missing files', () => {
     const output = buildOutput([
       makeView({ id: '1', file: 'a.md', text: 'otwarty' }),
-      makeView({ id: '2', file: 'a.md', text: 'rozwiązany', status: 'resolved' }),
+      makeView({ id: '2', file: 'a.md', text: 'resolved text', status: 'resolved' }),
       makeView({ id: '3', file: 'gone.md', text: 'bez pliku', fileMissing: true }),
     ]);
     expect(output).toBe('### a.md:2 > otwarty');

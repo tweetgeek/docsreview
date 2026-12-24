@@ -79,10 +79,10 @@ describe('file view', () => {
   });
 
   it('reads a file whose name has spaces, Polish letters and a hash sign', async () => {
-    await ws.write('docs/Plan wdrożenia #2.md', 'treść\n');
-    await comment('docs/Plan wdrożenia #2.md', 1, 'ok');
+    await ws.write('docs/Rollout plan café #2.md', 'content\n');
+    await comment('docs/Rollout plan café #2.md', 1, 'ok');
     const { output } = await listComments(ws.root);
-    expect(output).toBe('### docs/Plan wdrożenia #2.md:1 > ok');
+    expect(output).toBe('### docs/Rollout plan café #2.md:1 > ok');
   });
 });
 
@@ -152,8 +152,8 @@ describe('changing comments', () => {
   it('edits the text', async () => {
     await ws.write('a.md', 'one\n');
     const id = await comment('a.md', 1, 'x');
-    await patchComment(ws.root, id, { text: ' nowa treść ' });
-    expect((await listComments(ws.root)).comments[0]!.text).toBe('nowa treść');
+    await patchComment(ws.root, id, { text: ' new text ' });
+    expect((await listComments(ws.root)).comments[0]!.text).toBe('new text');
   });
 
   it('answers 400 for an empty text or unknown status and 404 for an unknown comment', async () => {
@@ -235,7 +235,7 @@ describe('a full round', () => {
     await ws.write('a.md', 'intro\nUruchom `npm start`\noutro\n');
     await ws.write('b.md', 'untouched\n');
     await ws.write('c.md', 'will change\n');
-    await comment('a.md', 2, 'podaj komendę npx');
+    await comment('a.md', 2, 'give the npx command');
 
     await handoff(ws.root);
     expect((await getSession(ws.root)).lastHandoffAt).not.toBeNull();
@@ -265,7 +265,7 @@ describe('a full round', () => {
     ]);
     expect((await getFileView(ws.root, 'c.md')).changedLines).toEqual([1]);
     expect((await getFileView(ws.root, 'd.md')).changedLines).toEqual([]);
-    expect((await listComments(ws.root)).output).toBe('### a.md:3 > podaj komendę npx');
+    expect((await listComments(ws.root)).output).toBe('### a.md:3 > give the npx command');
   });
 
   it('stops needing a check after an edit or a confirmation', async () => {
@@ -277,14 +277,14 @@ describe('a full round', () => {
     await ws.write('a.md', 'one\nTWO\n');
     await ws.write('b.md', 'one\nTWO\n');
     expect((await listComments(ws.root)).comments.map((view) => view.needsCheck)).toEqual([true, true]);
-    await patchComment(ws.root, edited, { text: 'nadal źle' });
+    await patchComment(ws.root, edited, { text: 'still wrong' });
     await patchComment(ws.root, confirmed, { checked: true });
     expect((await listComments(ws.root)).comments.map((view) => view.needsCheck)).toEqual([false, false]);
   });
 
   it('shows the text from the previous handoff after a second handoff', async () => {
     await ws.write('a.md', 'Uruchom `npm start`\n');
-    await comment('a.md', 1, 'podaj komendę npx');
+    await comment('a.md', 1, 'give the npx command');
     await handoff(ws.root);
     await ws.write('a.md', 'Uruchom `npm exec docsreview`\n');
     await handoff(ws.root);

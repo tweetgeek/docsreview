@@ -40,7 +40,7 @@ async function collectGarbageSafely(root: string, state: ReviewState): Promise<v
   try {
     await collectGarbage(root, state);
   } catch (error) {
-    console.warn(`DocsReview: nie udało się usunąć nieużywanych kopii plików: ${error instanceof Error ? error.message : String(error)}`);
+    console.warn(`DocsReview: could not remove unused file snapshots: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
@@ -84,7 +84,7 @@ async function viewsForFile(
 
 function cleanText(value: unknown): string {
   const text = typeof value === 'string' ? value.trim() : '';
-  if (text === '') throw new HttpError(400, 'Komentarz nie może być pusty');
+  if (text === '') throw new HttpError(400, 'Comment cannot be empty');
   return text;
 }
 
@@ -100,7 +100,7 @@ export async function getSession(root: string): Promise<SessionInfo> {
 }
 
 export async function setShowIgnored(root: string, value: unknown): Promise<void> {
-  if (typeof value !== 'boolean') throw new HttpError(400, 'Nieprawidłowa wartość showIgnored');
+  if (typeof value !== 'boolean') throw new HttpError(400, 'Invalid showIgnored value');
   await updateState(root, (state) => ({ ...state, showIgnored: value }));
 }
 
@@ -128,7 +128,7 @@ export async function listFiles(root: string): Promise<FileEntry[]> {
 export async function getFileView(root: string, rawPath: unknown): Promise<FileView> {
   const file = normalizeRelPath(rawPath);
   const disk = await readDiskFile(root, file);
-  if (disk === null) throw new HttpError(404, 'Plik nie istnieje');
+  if (disk === null) throw new HttpError(404, 'File does not exist');
   const state = await loadState(root);
   const cache: SnapshotCache = new Map();
 
@@ -168,11 +168,11 @@ export async function addComment(root: string, input: NewComment): Promise<strin
   const file = normalizeRelPath(input.file);
   const text = cleanText(input.text);
   const disk = await readDiskFile(root, file);
-  if (disk === null) throw new HttpError(404, 'Plik nie istnieje');
-  if (disk.hash !== input.contentHash) throw new HttpError(409, 'Plik zmienił się od wyświetlenia');
+  if (disk === null) throw new HttpError(404, 'File does not exist');
+  if (disk.hash !== input.contentHash) throw new HttpError(409, 'File changed since it was displayed');
   const line = input.line;
   if (typeof line !== 'number' || !Number.isInteger(line) || line < 1 || line > disk.lines.length) {
-    throw new HttpError(400, 'Nieprawidłowy numer linii');
+    throw new HttpError(400, 'Invalid line number');
   }
   const id = randomUUID();
   await updateState(root, async (state) => {
@@ -201,11 +201,11 @@ export async function addComment(root: string, input: NewComment): Promise<strin
 export async function patchComment(root: string, id: string, patch: CommentPatch): Promise<void> {
   const text = patch.text === undefined ? undefined : cleanText(patch.text);
   if (patch.status !== undefined && patch.status !== 'open' && patch.status !== 'resolved') {
-    throw new HttpError(400, 'Nieprawidłowy status');
+    throw new HttpError(400, 'Invalid status');
   }
   await updateState(root, (state) => {
     const index = state.comments.findIndex((comment) => comment.id === id);
-    if (index === -1) throw new HttpError(404, 'Komentarz nie istnieje');
+    if (index === -1) throw new HttpError(404, 'Comment does not exist');
     const now = new Date().toISOString();
     let comment = state.comments[index]!;
     if (text !== undefined) comment = { ...comment, text, checkedAt: now };
@@ -222,7 +222,7 @@ export async function deleteComment(root: string, id: string): Promise<void> {
   await updateState(
     root,
     (current) => {
-      if (!current.comments.some((comment) => comment.id === id)) throw new HttpError(404, 'Komentarz nie istnieje');
+      if (!current.comments.some((comment) => comment.id === id)) throw new HttpError(404, 'Comment does not exist');
       return { ...current, comments: current.comments.filter((comment) => comment.id !== id) };
     },
     (state) => collectGarbageSafely(root, state),
@@ -254,7 +254,7 @@ export async function handoff(root: string): Promise<void> {
         if (disk !== null) disks.set(entry.path, disk);
       }
       const open = current.comments.filter((comment) => comment.status === 'open' && disks.has(comment.file));
-      if (open.length === 0) throw new HttpError(409, 'Brak otwartych komentarzy do przekazania');
+      if (open.length === 0) throw new HttpError(409, 'No open comments to hand off');
 
       const cache: SnapshotCache = new Map();
       for (const comment of open) await snapshotLines(root, comment.anchor.snapshot, cache);

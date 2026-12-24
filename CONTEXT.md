@@ -1,55 +1,55 @@
 # DocsReview
 
-Narzędzie do recenzowania plików Markdown pisanych dla agentów AI lub przez agentów. Recenzent komentuje linie, a zebrane komentarze przekazuje agentowi do poprawy.
+A tool for reviewing Markdown files written for or by AI agents. The reviewer comments on lines and hands the collected comments to the agent for fixing.
 
-Nazwy w nawiasach to odpowiedniki używane w kodzie.
+Names in parentheses are the equivalents used in the code.
 
 ## Language
 
 **Review** (`review`):
-Zbiór komentarzy przypisany do jednego katalogu roboczego. Ten sam plik widziany przez dwa różne katalogi robocze należy do dwóch niezależnych review.
-_Avoid_: sesja, stan; nie używać jako nazwy widoku ani zakładki
+A set of comments assigned to one working directory. The same file seen through two different working directories belongs to two independent reviews.
+_Avoid_: session, state; do not use as the name of a view or tab
 
-**Katalog roboczy** (`root`):
-Katalog wybrany przez recenzenta, w którym narzędzie szuka plików do recenzji. Wyznacza tożsamość review i jest punktem odniesienia dla wszystkich ścieżek plików.
-_Avoid_: projekt, repozytorium, folder
+**Working directory** (`root`):
+The directory chosen by the reviewer, in which the tool looks for files to review. It defines the identity of the review and is the reference point for all file paths.
+_Avoid_: project, repository, folder
 
-**Plik** (`file`):
-Plik Markdown (`.md`) leżący w katalogu roboczym, identyfikowany ścieżką względną do tego katalogu.
-_Avoid_: dokument, strona
+**File** (`file`):
+A Markdown (`.md`) file located in the working directory, identified by its path relative to that directory.
+_Avoid_: document, page
 
-**Plik ignorowany** (`ignored file`):
-Plik, który git ignoruje. Jest niewidoczny dla recenzenta, dopóki ten nie włączy pokazywania ignorowanych albo nie doda do niego komentarza.
-_Avoid_: ukryty, wykluczony
+**Ignored file** (`ignored file`):
+A file that git ignores. It is invisible to the reviewer until they turn on showing ignored files or add a comment to it.
+_Avoid_: hidden, excluded
 
-**Komentarz** (`comment`):
-Uwaga recenzenta przypięta do jednej linii pliku. Jest otwarty albo rozwiązany; rozwiązać go może wyłącznie recenzent.
-_Avoid_: uwaga, notatka, adnotacja, wątek
+**Comment** (`comment`):
+A reviewer's remark attached to one line of a file. It is open or resolved; only the reviewer can resolve it.
+_Avoid_: note, annotation, thread
 
-**Kotwica** (`anchor`):
-Punkt odniesienia komentarza: linia i jej treść w tej wersji pliku, do której komentarz się odnosi. Powstaje przy dodaniu komentarza i jest zastępowana aktualnym stanem pliku przy każdym przekazaniu.
-_Avoid_: pozycja, lokalizacja, wskaźnik
+**Anchor** (`anchor`):
+The reference point of a comment: the line and its content in the version of the file the comment refers to. It is created when the comment is added and replaced with the current state of the file at every handoff.
+_Avoid_: position, location, pointer
 
-**Blok** (`block`):
-Najmniejszy fragment wyrenderowanego dokumentu, który można skomentować: nagłówek, akapit, element listy, wiersz tabeli, cytat albo pojedyncza linia bloku kodu. Komentarz do bloku jest przypięty do jego pierwszej linii źródłowej i dotyczy całego bloku.
-_Avoid_: element, sekcja, fragment
+**Block** (`block`):
+The smallest fragment of the rendered document that can be commented on: a heading, a paragraph, a list item, a table row, a quote or a single line of a code block. A comment on a block is attached to its first source line and applies to the whole block.
+_Avoid_: element, section, fragment
 
-**Komentarz przekazany**:
-Otwarty komentarz, który był częścią ostatniego przekazania. To cecha wynikająca z przekazania, a nie trzeci status komentarza.
-_Avoid_: wysłany, oczekujący
+**Handed-off comment**:
+An open comment that was part of the last handoff. This is a property resulting from the handoff, not a third comment status.
+_Avoid_: sent, pending
 
-**Komentarz do sprawdzenia**:
-Komentarz przekazany, którego linia zmieniła się w bieżącej rundzie, a recenzent jeszcze go nie rozwiązał, nie edytował ani nie potwierdził jako nadal aktualnego.
-_Avoid_: nieaktualny, przeterminowany, osierocony
+**Comment to check**:
+A handed-off comment whose line changed in the current round and which the reviewer has not yet resolved, edited or confirmed as still valid.
+_Avoid_: outdated, stale, orphaned
 
 **Output** (`output`):
-Tekst zbudowany ze wszystkich otwartych komentarzy review, gotowy do wklejenia agentowi. Każdy komentarz ma w nim postać `### {ścieżka}:{linia} > {treść}`.
-_Avoid_: raport, eksport, podsumowanie
+Text built from all open comments of the review, ready to be pasted to the agent. Each comment has the form `### {path}:{line} > {text}`.
+_Avoid_: report, export, summary
 
-**Przekazanie** (`handoff`):
-Moment, w którym recenzent kopiuje output, żeby dać go agentowi. Narzędzie pamięta tylko ostatnie przekazanie.
-_Avoid_: eksport, wysłanie, kopiowanie
+**Handoff** (`handoff`):
+The moment the reviewer copies the output to give it to the agent. The tool remembers only the last handoff.
+_Avoid_: export, send, copy
 
-**Runda** (`round`):
-Okres od jednego przekazania do następnego. Obejmuje wszystkie pliki review, także te bez komentarzy: zmiany pokazywane recenzentowi to zawsze zmiany z bieżącej rundy, czyli od ostatniego przekazania.
-_Avoid_: iteracja, cykl, wersja
+**Round** (`round`):
+The period from one handoff to the next. It covers all files of the review, including those without comments: the changes shown to the reviewer are always the changes of the current round, that is, since the last handoff.
+_Avoid_: iteration, cycle, version

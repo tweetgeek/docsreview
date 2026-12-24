@@ -53,7 +53,7 @@ async function readBody(c: Context): Promise<Record<string, unknown>> {
   } catch {
     // fall through to the error below
   }
-  throw new HttpError(400, 'Nieprawidłowe dane żądania');
+  throw new HttpError(400, 'Invalid request data');
 }
 
 export function createApp(ctx: AppContext): Hono {
@@ -65,15 +65,15 @@ export function createApp(ctx: AppContext): Hono {
       return c.json({ error: error.message }, error.status as ContentfulStatusCode);
     }
     console.error(error);
-    return c.json({ error: 'Błąd serwera' }, 500);
+    return c.json({ error: 'Server error' }, 500);
   });
 
   app.use('/api/*', async (c, next) => {
-    if (!isAllowedUrl(c.req.url, ctx.port)) return c.json({ error: 'Niedozwolony host' }, 403);
+    if (!isAllowedUrl(c.req.url, ctx.port)) return c.json({ error: 'Host not allowed' }, 403);
     const header = c.req.header('authorization');
     const bearer = header?.startsWith('Bearer ') ? header.slice('Bearer '.length) : undefined;
     const provided = c.req.path === '/api/events' ? c.req.query('token') : bearer;
-    if (!tokenMatches(provided, ctx.token)) return c.json({ error: 'Brak autoryzacji' }, 401);
+    if (!tokenMatches(provided, ctx.token)) return c.json({ error: 'Unauthorized' }, 401);
     await next();
   });
 
@@ -81,7 +81,7 @@ export function createApp(ctx: AppContext): Hono {
 
   app.post('/api/root', async (c) => {
     const body = await readBody(c);
-    if (typeof body.path !== 'string' || body.path === '') throw new HttpError(400, 'Brak ścieżki katalogu');
+    if (typeof body.path !== 'string' || body.path === '') throw new HttpError(400, 'Missing directory path');
     await ctx.setRoot(body.path);
     return c.json(await getSession(ctx.getRoot()));
   });
@@ -120,7 +120,7 @@ export function createApp(ctx: AppContext): Hono {
   });
 
   app.delete('/api/comments', async (c) => {
-    if (c.req.query('status') !== 'resolved') throw new HttpError(400, 'Można usunąć tylko rozwiązane komentarze');
+    if (c.req.query('status') !== 'resolved') throw new HttpError(400, 'Only resolved comments can be deleted');
     await deleteResolved(ctx.getRoot());
     changed();
     return c.json({ ok: true });
@@ -163,7 +163,7 @@ export function createApp(ctx: AppContext): Hono {
     }),
   );
 
-  app.all('/api/*', (c) => c.json({ error: 'Nie znaleziono' }, 404));
+  app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404));
 
   app.get('*', async (c) => {
     const webDir = ctx.webDir;

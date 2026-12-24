@@ -88,7 +88,7 @@ describe('route', () => {
   });
 
   it('round-trips a file name with spaces, Polish letters and a hash sign', () => {
-    const route = { tab: 'comments' as const, file: 'docs/Plan wdrożenia #2.md' };
+    const route = { tab: 'comments' as const, file: 'docs/Rollout plan café #2.md' };
     expect(parseRoute(formatRoute(route))).toEqual(route);
   });
 
@@ -99,10 +99,10 @@ describe('route', () => {
 
 describe('needsCheckQuestion', () => {
   it('uses the right Polish plural form', () => {
-    expect(needsCheckQuestion(1)).toBe('1 komentarz z poprzedniej rundy ma zmienioną linię.');
-    expect(needsCheckQuestion(2)).toBe('2 komentarze z poprzedniej rundy mają zmienioną linię.');
-    expect(needsCheckQuestion(5)).toBe('5 komentarzy z poprzedniej rundy ma zmienioną linię.');
-    expect(needsCheckQuestion(12)).toBe('12 komentarzy z poprzedniej rundy ma zmienioną linię.');
-    expect(needsCheckQuestion(22)).toBe('22 komentarze z poprzedniej rundy mają zmienioną linię.');
+    expect(needsCheckQuestion(1)).toBe('1 comment from the previous round has a changed line.');
+    expect(needsCheckQuestion(2)).toBe('2 comments from the previous round have a changed line.');
+    expect(needsCheckQuestion(5)).toBe('5 comments from the previous round have a changed line.');
+    expect(needsCheckQuestion(12)).toBe('12 comments from the previous round have a changed line.');
+    expect(needsCheckQuestion(22)).toBe('22 comments from the previous round have a changed line.');
   });
 });
