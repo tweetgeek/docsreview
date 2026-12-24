@@ -39,6 +39,12 @@ See `proposal.md` for the motivation. The facts that shape the approach:
 - **O6. Protected files may change without weakening a gate:** `playwright.config.ts`, `stryker.config.json`, `vitest.config.ts`, `tsconfig*.json`.
 - **O7. The application identifier is `pl.tweetgeek.docsreview`.** It determines the data directory, so it must not change later.
 
+- **O8. Two new top-level directories,** `src-tauri/` and `crates/`, with `Cargo.toml` in the repository root.
+- **O9. A project whose directory is gone stays on the list;** opening it shows an error with the path.
+- **O10. Projects are listed in the order of adding.**
+- **O11. Excluded from mutation testing:** `src/web/strings.ts`, `build.rs`, the `main.rs` files and the function that opens the native picker.
+- **O12. The demo recording is deleted now** (`scripts/record-demo.mjs`, `docs/demo.gif`); a new one comes with comments.
+
 ### D1. Three crates, one library with all the logic
 
 ```
@@ -181,10 +187,6 @@ A Rust test file does not compile without the functions it calls, so all tests w
 
 ## Open Questions
 
-The artifacts assume the recommended option of each question. A different answer changes the places named in it.
+None. The owner answered all of them on 2026-12-24 (O8 to O12).
 
-1. **New top-level directories.** The workspace adds `src-tauri/` and `crates/`. A) both, with `Cargo.toml` in the repository root; B) everything inside `src-tauri/`. Recommended: A, because the core and the test server are not parts of the Tauri application. B changes only paths in D1, D11 and the tasks.
-2. **A project whose directory is gone.** A) it stays on the list and opening it shows an error with the path; B) it disappears from the list. Recommended: A, because a disconnected disk must not lose a project. Affects two scenarios of `project-list`.
-3. **Order of the project list.** A) order of adding; B) alphabetical; C) last used first. Recommended: A, because entries of a permanent panel should not move. Affects the requirement "Project list panel".
-4. **Exclusions from mutation testing.** Proposed: `src/web/strings.ts` (labels only), `build.rs`, the `main.rs` files and the function that opens the picker. They would otherwise lower the score without a way to test them meaningfully. A) accept; B) no exclusions, and the 80% threshold has to absorb them. Recommended: A. `state.ts` and the transports stay in scope.
-5. **Demo recording.** A) delete the script and the GIF now and record a new demo when comments are back; B) rewrite the script now to record the preview. Recommended: A.
+Approved by owner: 2026-12-24
