@@ -1,0 +1,28 @@
+schema: spec-driven
+
+context: |
+  All artifacts must be written in English. Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+  Work is tracked on the Kaneo board (https://kaneo.tweetlab.pl): workspace "TweetGeek", project DocsReview (identifier DR).
+  Every OpenSpec change belongs to exactly one task DR-<n>; one task may span several changes.
+  Kaneo holds only the description of the task; proposal, design, specs and tasks stay in this repo.
+  Delivery runs through the tg plugin (/tg:supervise DR-<n>); project commands and rules are in .tg/config.yaml.
+
+rules:
+  proposal:
+    - 'The first line under the "# Proposal" heading is "Kaneo: DR-<n>".'
+  design:
+    - Record every owner decision under "Decisions" with its date. Questions only the owner can answer go under "Open questions".
+    - The supervisor appends "Approved by owner: <YYYY-MM-DD>" after the owner approves; nobody else writes that line.
+  tasks:
+    - 'Group 1 is "Tests (red)": one task per spec scenario naming the test file, the test name and its kind. These tests are written and reviewed before any implementation.'
+    - Every implementation task names the tests that prove it (unit, server or Playwright test). Every spec scenario maps to at least one test.
+    - Prefix checks the product owner does by hand with "[manual]" and checks the QA agent does in the running app with "[qa]".
+    - No tasks for "CI green", "review passed" or "PR opened".
+
+operations:
+  apply:
+    guidance:
+      - Run the change through /tg:supervise. The PR is marked ready only with green required checks, tg/code-review = success on its head and tg/qa = success (or QA recorded as not required).
+  archive:
+    guidance:
+      - Archive only in /tg:done, on the delivery branch right before the owner-started merge. Move the Kaneo task to Done when no "[manual]" task is unchecked and no other change of the task is open.

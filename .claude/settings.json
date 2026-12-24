@@ -1,0 +1,63 @@
+{
+  "extraKnownMarketplaces": {
+    "tweetgeek": {
+      "source": {
+        "source": "github",
+        "repo": "tweetgeek/ai-engineering"
+      },
+      "autoUpdate": true
+    }
+  },
+  "enabledPlugins": {
+    "tg@tweetgeek": true
+  },
+  "permissions": {
+    "allow": [
+      "Bash(npm run typecheck:*)",
+      "Bash(npm test:*)",
+      "Bash(npx vitest run:*)",
+      "Bash(npm run build:*)",
+      "Bash(npm run test:e2e:*)",
+      "Bash(npx stryker run:*)",
+      "Bash(npm ci:*)",
+      "Bash(npx playwright install:*)",
+      "Bash(openspec list:*)",
+      "Bash(openspec status:*)",
+      "Bash(openspec show:*)",
+      "Bash(openspec validate:*)",
+      "Bash(openspec instructions:*)",
+      "Bash(gh pr view:*)",
+      "Bash(gh pr diff:*)",
+      "Bash(gh pr checks:*)",
+      "Bash(gh run view:*)",
+      "Bash(gh run list:*)",
+      "Bash(gh pr comment:*)",
+      "Bash(gh pr ready:*)",
+      "Bash(gh pr edit:*)",
+      "Bash(*/scripts/changed-files.sh*)",
+      "Bash(*/scripts/mutate-changed.sh*)",
+      "Bash(gh api repos/*/statuses/*)",
+      "mcp__kaneo__get_task_by_ticket_id",
+      "mcp__kaneo__get_task",
+      "mcp__kaneo__list_tasks",
+      "mcp__kaneo__search",
+      "mcp__kaneo__create_task",
+      "mcp__kaneo__update_task",
+      "mcp__kaneo__update_task_status",
+      "mcp__kaneo__list_task_comments",
+      "mcp__kaneo__create_task_comment",
+      "mcp__kaneo__get_task_relations",
+      "mcp__kaneo__create_task_relation",
+      "mcp__kaneo__list_project_columns",
+      "mcp__kaneo__list_workspace_labels",
+      "mcp__kaneo__create_label"
+    ],
+    "ask": [
+      "Bash(gh pr merge:*)",
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(git push origin main:*)",
+      "Bash(git tag:*)"
+    ]
+  }
+}
