@@ -63,18 +63,21 @@ export function dismissWarning(): void {
   store.warning = null;
 }
 
-function setAddress(): void {
+/** `replace` rewrites the current history entry instead of adding one. */
+function setAddress(replace = false): void {
   const hash = formatRoute({ project: store.activeId, file: store.file });
-  if (hash !== location.hash) location.hash = hash;
+  if (hash === location.hash) return;
+  if (replace) history.replaceState(null, '', hash);
+  else location.hash = hash;
 }
 
-export async function openFile(path: string | null): Promise<void> {
+export async function openFile(path: string | null, replace = false): Promise<void> {
   const turn = ++fileTurn;
   const id = store.activeId;
   store.file = path;
   store.fileError = null;
   if (store.fileView?.path !== path) store.fileView = null;
-  setAddress();
+  setAddress(replace);
   if (id === null || path === null) return;
   try {
     const view = await api.readFile(id, path);
@@ -87,7 +90,7 @@ export async function openFile(path: string | null): Promise<void> {
 }
 
 /** Forgets what belongs to the previous project and returns the turn of the new one. */
-function switchTo(id: number, file: string | null): number {
+function switchTo(id: number, file: string | null, replace = false): number {
   fileTurn++;
   listTurn++;
   store.loading = true;
@@ -98,7 +101,7 @@ function switchTo(id: number, file: string | null): number {
   store.fileError = null;
   store.treeError = null;
   store.error = null;
-  setAddress();
+  setAddress(replace);
   return ++projectTurn;
 }
 
@@ -114,11 +117,12 @@ async function loadFiles(id: number): Promise<void> {
     store.treeError = messageOf(error);
   }
   store.loading = false;
-  if (store.treeError === null) await openFile(store.file ?? store.files[0]?.path ?? null);
+  // The history entry is already the one of this project; the file completes it.
+  if (store.treeError === null) await openFile(store.file ?? store.files[0]?.path ?? null, true);
 }
 
-export async function openProject(id: number, file: string | null = null): Promise<void> {
-  const turn = switchTo(id, file);
+export async function openProject(id: number, file: string | null = null, replace = false): Promise<void> {
+  const turn = switchTo(id, file, replace);
   try {
     const state = await api.openProject(id);
     if (turn !== projectTurn) return;
@@ -205,7 +209,7 @@ export async function init(): Promise<void> {
     const named = state.projects.find((project) => project.id === address.project);
     const id = named?.id ?? state.lastOpenedId;
     // The file of the address belongs to its project only.
-    if (id !== null) await openProject(id, named === undefined ? null : address.file);
+    if (id !== null) await openProject(id, named === undefined ? null : address.file, true);
   } catch (error) {
     store.error = messageOf(error);
   }

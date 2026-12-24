@@ -808,7 +808,6 @@ name = "docsreview"
 version = "0.1.0"
 dependencies = [
  "docsreview-core",
- "serde",
  "serde_json",
  "tauri",
  "tauri-build",

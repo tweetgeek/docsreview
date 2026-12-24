@@ -33,8 +33,11 @@ function toggle(path: string): void {
   }
 }
 
-function onShowIgnored(event: Event): void {
-  void setShowIgnored((event.target as HTMLInputElement).checked);
+async function onShowIgnored(event: Event): Promise<void> {
+  const box = event.target as HTMLInputElement;
+  await setShowIgnored(box.checked);
+  // After a failed save the bound value has not changed, so Vue leaves the box as clicked.
+  box.checked = activeProject.value?.showIgnored ?? false;
 }
 
 watch(

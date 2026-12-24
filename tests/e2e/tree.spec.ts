@@ -103,3 +103,31 @@ test('collapsed directories are remembered per project', async ({ page }) => {
   await page.reload();
   await expect(treeDir(page, 'docs')).toHaveAttribute('aria-expanded', 'false');
 });
+
+test('show ignored goes back to the stored value when it cannot be saved', async ({ page }) => {
+  const root = await makeDir({ '.gitignore': 'vendor/\n', 'a.md': 'a\n', 'vendor/b.md': 'b\n' });
+  await openApp(page);
+  await add(page, root);
+  const refuseSaving = () =>
+    page.route('**/api/projects/*', (route) =>
+      route.request().method() === 'PATCH'
+        ? route.fulfill({ status: 500, json: { error: 'Cannot save.' } })
+        : route.fallback(),
+    );
+
+  await refuseSaving();
+  await showIgnored(page).click();
+  await expect(page.getByRole('alert')).toContainText('Cannot save.');
+  await expect(showIgnored(page)).not.toBeChecked();
+  await expect(treeDir(page, 'vendor')).toHaveCount(0);
+
+  await page.unroute('**/api/projects/*');
+  await showIgnored(page).check();
+  await expect(treeDir(page, 'vendor')).toBeVisible();
+
+  await refuseSaving();
+  await showIgnored(page).click();
+  await expect(page.getByRole('alert')).toContainText('Cannot save.');
+  await expect(showIgnored(page)).toBeChecked();
+  await expect(treeDir(page, 'vendor')).toBeVisible();
+});

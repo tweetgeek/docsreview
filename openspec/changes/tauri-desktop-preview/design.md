@@ -45,6 +45,7 @@ See `proposal.md` for the motivation. The facts that shape the approach:
 - **O11. Excluded from mutation testing:** `src/web/strings.ts`, `build.rs`, the `main.rs` files and the function that opens the native picker.
 - **O13. Unusual `.gitignore` lines are left as the Rust matcher reads them.** It mostly follows git where the old version did not (trailing spaces, a bare `!`, `?` against accented letters). Junk lines such as `\/`, `**//`, `[*` behave unlike both; this is accepted.
 - **O12. The demo recording is deleted now** (`scripts/record-demo.mjs`, `docs/demo.gif`); a new one comes with comments.
+- **O14. `!sub/` in a nested `.gitignore` does not re-include a directory ignored higher up.** With `sub/` in a parent directory and `!sub/` in `p/.gitignore`, git does not ignore the files of `p/sub/`, but DocsReview does, as the TypeScript version did. Unlike git; left as is, with no follow-up task.
 
 ### D1. Three crates, one library with all the logic
 

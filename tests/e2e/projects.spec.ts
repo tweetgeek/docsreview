@@ -202,3 +202,35 @@ test('reload keeps projects and the last opened one', async ({ page }) => {
   await expectActive(page, 'first', first);
   await expect(page.locator('.file-path')).toHaveText('a.md');
 });
+
+test('back and forward move between projects, each with its file', async ({ page }) => {
+  const handbook = await makeDir({ 'a.md': '# A\n' }, 'handbook');
+  const notes = await makeDir({ 'b.md': '# B\n' }, 'notes');
+  await openApp(page);
+  await addProject(page, handbook);
+  await expect(page.locator('.file-path')).toHaveText('a.md');
+  await addProject(page, notes);
+  await expect(page.locator('.file-path')).toHaveText('b.md');
+
+  await page.goBack();
+  await expectActive(page, 'handbook', handbook);
+  await expect(page.locator('.file-path')).toHaveText('a.md');
+
+  await page.goForward();
+  await expectActive(page, 'notes', notes);
+  await expect(page.locator('.file-path')).toHaveText('b.md');
+});
+
+test('starting the application adds no history entry', async ({ page }) => {
+  const handbook = await makeDir({ 'a.md': '# A\n' }, 'handbook');
+  await openApp(page);
+  await addProject(page, handbook);
+  await expect(page.locator('.file-path')).toHaveText('a.md');
+
+  const fresh = await page.context().newPage();
+  await openApp(fresh);
+
+  await expect(fresh.locator('.file-path')).toHaveText('a.md');
+  await fresh.goBack();
+  expect(fresh.url()).toBe('about:blank');
+});

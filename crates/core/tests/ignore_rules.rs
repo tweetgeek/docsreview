@@ -134,6 +134,17 @@ fn cannot_re_include_below_an_ignored_directory() {
     assert_eq!(fixture.visible(""), []);
 }
 
+// Unlike git, and left so by the owner (design O14).
+#[test]
+fn a_nested_gitignore_does_not_re_include_a_directory() {
+    let fixture = Fixture::new()
+        .gitignore("", "sub/\n")
+        .gitignore("p/", "!sub/\n")
+        .files(&["p/sub/a.md"]);
+
+    assert_eq!(fixture.all(""), [entry("p/sub/a.md", true)]);
+}
+
 #[test]
 fn rules_above_the_project_inside_a_repository() {
     let fixture = Fixture::new()
@@ -209,6 +220,28 @@ fn project_inside_an_ignored_directory_is_ignored() {
             [entry("a.md", true), entry("sub/b.md", true)],
             "{rules:?}"
         );
+    }
+}
+
+#[test]
+fn a_gitignore_inside_an_ignored_directory_re_includes_nothing_for_a_project_below_it() {
+    // git does not read a `.gitignore` of an ignored directory, so wherever the
+    // project starts below `vendor`, everything in it stays ignored.
+    for rules in ["!pkg/\n!*.md\n", "!*\n"] {
+        let fixture = Fixture::new()
+            .gitignore("", "vendor/\n")
+            .gitignore("vendor/", rules)
+            .files(&["vendor/pkg/a.md", "vendor/pkg/docs/b.md"]);
+        fixture.work.mkdir(".git");
+
+        for (project, files) in [
+            ("vendor/pkg", ["a.md", "docs/b.md"].as_slice()),
+            ("vendor/pkg/docs", &["b.md"]),
+        ] {
+            assert_eq!(fixture.visible(project), [], "{rules:?} {project}");
+            let expected: Vec<FileEntry> = files.iter().map(|path| entry(path, true)).collect();
+            assert_eq!(fixture.all(project), expected, "{rules:?} {project}");
+        }
     }
 }
 

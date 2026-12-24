@@ -21,7 +21,11 @@ pub(crate) fn scan(root: &Path, show_ignored: bool, data_dir: &Path) -> Vec<File
         layers: ignore_rules::above(root),
         found: Vec::new(),
     };
-    let root_ignored = is_ignored(&scan.layers, root, true);
+    // Every directory above counts as well: git reads no `.gitignore` inside an
+    // ignored directory, so one there cannot re-include the project.
+    let root_ignored = root
+        .ancestors()
+        .any(|dir| is_ignored(&scan.layers, dir, true));
     if show_ignored || !root_ignored {
         scan.walk(root, "", root_ignored);
     }

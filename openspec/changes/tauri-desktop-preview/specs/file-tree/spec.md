@@ -60,6 +60,10 @@ The system SHALL treat a file as ignored when the `.gitignore` files between the
 - **WHEN** `.gitignore` contains `*.md` and `!keep.md`, and `docs/.gitignore` contains `!guide.md`
 - **THEN** `keep.md` and `docs/guide.md` are not ignored and `other.md` is ignored
 
+#### Scenario: A nested file does not re-include a directory, unlike git
+- **WHEN** `.gitignore` contains `sub/` and `p/.gitignore` contains `!sub/`
+- **THEN** `p/sub/a.md` is ignored, although git does not ignore it
+
 #### Scenario: A file inside an ignored directory cannot be re-included
 - **WHEN** `.gitignore` contains `vendor/` and `!vendor/keep.md`, and `vendor/.gitignore` contains `!keep.md`
 - **THEN** `vendor/keep.md` is ignored
