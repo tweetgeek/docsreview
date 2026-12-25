@@ -50,6 +50,7 @@ Checked on 2026-12-24 with small programs outside the repository, on macOS with 
 - **O5. Only `.gitignore` files in the project cause a refresh.** When the project is a subdirectory of a repository, a change of a `.gitignore` above it does not refresh the tree.
 - **O6. `futures-core` is a direct dependency of `crates/test-server`.** It is already in `Cargo.lock` through axum, and the application does not get it from the test server.
 - **O7. A refresh does not open the first file of an empty project.** The tree shows the file and the window asks to select one.
+- **O8. The browser test of a disappearing project directory runs on macOS only** (`test.skip` elsewhere), as its scenario does.
 
 ### D1. The core offers one operation: watch a project
 
@@ -63,7 +64,7 @@ The signal carries no paths. The UI reads the list and the open file again, whic
 
 - the name is a Markdown name (`is_markdown`) or `.gitignore`;
 - the path is a directory now;
-- the path is gone, and the event does not say that it was a file. This covers a deleted or renamed directory.
+- the path is gone, and the event is a rename or a removal that is not of a file. This covers a deleted or renamed directory. (Reworded on 2026-12-25 after the test review: after a file is deleted, macOS also sends metadata and data events that name no file type.)
 
 An event with the "rescan" flag always counts, because the system lost details. Errors that arrive later are logged and do not stop the watch.
 
