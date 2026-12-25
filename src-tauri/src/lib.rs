@@ -1,8 +1,8 @@
 mod commands;
 
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Mutex};
 
-use docsreview_core::App;
+use docsreview_core::{App, Watch};
 use tauri::{AppHandle, Builder, Manager, Runtime};
 use tauri_plugin_dialog::DialogExt;
 
@@ -20,18 +20,24 @@ impl DirectoryPicker {
     }
 }
 
+/// The watch of the project that the window shows.
+#[derive(Default)]
+pub(crate) struct CurrentWatch(Mutex<Option<Watch>>);
+
 /// Registers the commands and plugins shared by the application and its tests.
 pub fn configure<R: Runtime>(builder: Builder<R>) -> Builder<R> {
     builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .manage(CurrentWatch::default())
         .invoke_handler(tauri::generate_handler![
             commands::list_projects,
             commands::add_project,
             commands::open_project,
             commands::set_show_ignored,
             commands::list_files,
-            commands::read_file
+            commands::read_file,
+            commands::watch_project
         ])
 }
 

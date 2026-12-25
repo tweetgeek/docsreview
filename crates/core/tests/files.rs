@@ -223,6 +223,7 @@ fn using_every_operation_leaves_the_project_untouched() {
     let app = App::new(data.path());
 
     let id = add(&app, work.path());
+    let watch = app.watch(id, || {}).unwrap();
     app.list_projects().unwrap();
     app.open_project(id).unwrap();
     for show_ignored in [true, false] {
@@ -231,6 +232,8 @@ fn using_every_operation_leaves_the_project_untouched() {
             app.read_file(id, &file.path).unwrap();
         }
     }
+
+    drop(watch);
 
     assert_eq!(snapshot(work.path()), before);
     assert!(fs::read_to_string(work.join("docs/a.md")).is_ok());

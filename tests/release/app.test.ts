@@ -78,6 +78,7 @@ describe('the built application', () => {
       'allow-open-project',
       'allow-read-file',
       'allow-set-show-ignored',
+      'allow-watch-project',
     ]);
     expect(permissions.filter((item) => typeof item !== 'string')).toEqual([
       {

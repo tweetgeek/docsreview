@@ -1,5 +1,6 @@
 import { computed, reactive } from 'vue';
 import { api, ApiError } from './api.js';
+import { coalesce } from './lib/coalesce.js';
 import { DEFAULT_FONT_SCALE, parseFontScale } from './lib/fontScale.js';
 import { formatRoute, parseRoute } from './lib/route.js';
 import { t } from './strings.js';
@@ -45,6 +46,8 @@ export const activeProject = computed(() => store.projects.find((project) => pro
 let projectTurn = 0;
 let listTurn = 0;
 let fileTurn = 0;
+/** The reading of the files that an action of the reviewer asked for last; a refresh waits for it. */
+let requested: Promise<void> = Promise.resolve();
 let dismissedWarning: string | null = null;
 /** True from "Add project" until the directory is chosen or the choice is cancelled. */
 let adding = false;
@@ -71,6 +74,10 @@ function setAddress(replace = false): void {
   else location.hash = hash;
 }
 
+function fileMessage(error: unknown): string {
+  return error instanceof ApiError && error.kind === 'not-found' ? t.fileMissing : messageOf(error);
+}
+
 export async function openFile(path: string | null, replace = false): Promise<void> {
   const turn = ++fileTurn;
   const id = store.activeId;
@@ -85,7 +92,26 @@ export async function openFile(path: string | null, replace = false): Promise<vo
   } catch (error) {
     if (turn !== fileTurn) return;
     store.fileView = null;
-    store.fileError = error instanceof ApiError && error.kind === 'not-found' ? t.fileMissing : messageOf(error);
+    store.fileError = fileMessage(error);
+  }
+}
+
+/** Reads the open file again. What is on screen stays until something else has arrived. */
+async function rereadFile(id: number): Promise<void> {
+  const path = store.file;
+  if (path === null) return;
+  const turn = ++fileTurn;
+  try {
+    const view = await api.readFile(id, path);
+    if (turn !== fileTurn) return;
+    store.fileError = null;
+    // The same view is kept, so that a selection in the panes survives.
+    const shown = store.fileView;
+    if (shown?.content !== view.content || shown.tooLarge !== view.tooLarge) store.fileView = view;
+  } catch (error) {
+    if (turn !== fileTurn) return;
+    store.fileView = null;
+    store.fileError = fileMessage(error);
   }
 }
 
@@ -93,6 +119,7 @@ export async function openFile(path: string | null, replace = false): Promise<vo
 function switchTo(id: number, file: string | null, replace = false): number {
   fileTurn++;
   listTurn++;
+  requested = Promise.resolve();
   store.loading = true;
   store.activeId = id;
   store.files = [];
@@ -105,20 +132,57 @@ function switchTo(id: number, file: string | null, replace = false): number {
   return ++projectTurn;
 }
 
-/** Reads the files of the active project from disk and reopens its file, or opens the first one. */
-async function loadFiles(id: number): Promise<void> {
+/** Reads the list of files from disk. False when a newer reading has taken its place. */
+async function loadFiles(id: number): Promise<boolean> {
   const turn = ++listTurn;
   try {
     const files = await api.listFiles(id);
-    if (turn !== listTurn) return;
+    if (turn !== listTurn) return false;
     store.files = files;
+    store.treeError = null;
   } catch (error) {
-    if (turn !== listTurn) return;
+    if (turn !== listTurn) return false;
     store.treeError = messageOf(error);
   }
   store.loading = false;
-  // The history entry is already the one of this project; the file completes it.
-  if (store.treeError === null) await openFile(store.file ?? store.files[0]?.path ?? null, true);
+  return true;
+}
+
+/** For an action of the reviewer: reads the list and reopens the file, or opens the first one. */
+function showFiles(id: number): Promise<void> {
+  requested = (async () => {
+    // The history entry is already the one of this project; the file completes it.
+    if ((await loadFiles(id)) && store.treeError === null) await openFile(store.file ?? store.files[0]?.path ?? null, true);
+  })();
+  return requested;
+}
+
+/** Reads the list and the open file again after a change on disk. It opens no other file. */
+async function refresh(id: number, project: number): Promise<void> {
+  let awaited: Promise<void>;
+  do {
+    awaited = requested;
+    await awaited;
+  } while (awaited !== requested);
+  if (project !== projectTurn) return;
+  if ((await loadFiles(id)) && store.treeError === null) await rereadFile(id);
+}
+
+/** Starts to follow the disk and then reads the files, so that no change is missed. */
+async function watchAndShowFiles(id: number, project: number): Promise<void> {
+  const changed = coalesce(() => refresh(id, project));
+  let watched = true;
+  try {
+    await api.watchProject(id, () => {
+      if (project === projectTurn) changed();
+    });
+  } catch {
+    watched = false;
+  }
+  if (project !== projectTurn) return;
+  await showFiles(id);
+  // A directory that cannot be read has its own message.
+  if (!watched && project === projectTurn && store.treeError === null) store.error = t.notWatched;
 }
 
 export async function openProject(id: number, file: string | null = null, replace = false): Promise<void> {
@@ -131,7 +195,7 @@ export async function openProject(id: number, file: string | null = null, replac
     if (turn !== projectTurn) return;
     store.error = messageOf(error);
   }
-  await loadFiles(id);
+  await watchAndShowFiles(id, turn);
 }
 
 export async function addProject(): Promise<void> {
@@ -149,8 +213,8 @@ export async function addProject(): Promise<void> {
   }
   if (state === null || state.lastOpenedId === null) return;
   apply(state);
-  switchTo(state.lastOpenedId, null);
-  await loadFiles(state.lastOpenedId);
+  const turn = switchTo(state.lastOpenedId, null);
+  await watchAndShowFiles(state.lastOpenedId, turn);
 }
 
 export async function setShowIgnored(value: boolean): Promise<void> {
@@ -165,7 +229,7 @@ export async function setShowIgnored(value: boolean): Promise<void> {
     if (turn === projectTurn) store.error = messageOf(error);
     return;
   }
-  await loadFiles(id);
+  await showFiles(id);
 }
 
 export function setFontScale(scale: number): void {

@@ -6,9 +6,9 @@ mod files;
 
 use std::{
     collections::BTreeMap,
-    io::{Read, Write},
+    io::{ErrorKind, Read, Write},
     net::{SocketAddr, TcpStream},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use docsreview_test_server::{start, Config, Server};
@@ -109,6 +109,32 @@ impl Running {
         parse(&received)
     }
 
+    /// Sends a request with the right Host and token and leaves the response
+    /// open, to be read piece by piece.
+    pub fn stream(&self, target: &str) -> Stream {
+        let mut socket = TcpStream::connect(("127.0.0.1", self.port())).unwrap();
+        let request = format!(
+            "GET {target} HTTP/1.1\r\nHost: {}\r\nAuthorization: Bearer {TOKEN}\r\n\r\n",
+            self.host()
+        );
+        socket.write_all(request.as_bytes()).unwrap();
+        let mut stream = Stream {
+            socket,
+            received: Vec::new(),
+            status: 0,
+            headers: BTreeMap::new(),
+        };
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !stream.received.windows(4).any(|w| w == b"\r\n\r\n") {
+            assert!(stream.receive(deadline), "no response head in time");
+        }
+        let head = parse(&stream.received);
+        stream.status = head.status;
+        stream.headers = head.headers;
+        stream.received = head.body;
+        stream
+    }
+
     pub fn host(&self) -> String {
         format!("127.0.0.1:{}", self.port())
     }
@@ -149,6 +175,70 @@ impl Running {
         );
         assert_eq!(response.status, 200, "{}", response.text());
         response.json()["lastOpenedId"].as_u64().unwrap()
+    }
+}
+
+/// A response whose body arrives over time, in chunked encoding.
+pub struct Stream {
+    socket: TcpStream,
+    /// Received and not yet handed out.
+    received: Vec<u8>,
+    pub status: u16,
+    pub headers: BTreeMap<String, String>,
+}
+
+impl Stream {
+    /// The next chunk of the body, or `None` if none arrives within `patience`.
+    pub fn next_piece(&mut self, patience: Duration) -> Option<Vec<u8>> {
+        assert_eq!(
+            self.headers.get("transfer-encoding").map(String::as_str),
+            Some("chunked"),
+            "an open response"
+        );
+        let deadline = Instant::now() + patience;
+        loop {
+            if let Some(piece) = self.take_chunk() {
+                return Some(piece);
+            }
+            if !self.receive(deadline) {
+                return None;
+            }
+        }
+    }
+
+    fn take_chunk(&mut self) -> Option<Vec<u8>> {
+        let line = self.received.windows(2).position(|w| w == b"\r\n")?;
+        let size = std::str::from_utf8(&self.received[..line]).expect("a chunk size");
+        let size = usize::from_str_radix(size, 16).expect("a chunk size");
+        assert!(size > 0, "the response has ended");
+        let (start, end) = (line + 2, line + 2 + size);
+        if self.received.len() < end + 2 {
+            return None;
+        }
+        let piece = self.received[start..end].to_vec();
+        self.received.drain(..end + 2);
+        Some(piece)
+    }
+
+    /// Reads what has arrived. False when nothing does before the deadline.
+    fn receive(&mut self, deadline: Instant) -> bool {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return false;
+        }
+        self.socket.set_read_timeout(Some(left)).unwrap();
+        let mut buffer = [0; 4096];
+        match self.socket.read(&mut buffer) {
+            Ok(0) => panic!("the server closed the response"),
+            Ok(count) => {
+                self.received.extend_from_slice(&buffer[..count]);
+                true
+            }
+            Err(error) if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                false
+            }
+            Err(error) => panic!("cannot read the response: {error}"),
+        }
     }
 }
 

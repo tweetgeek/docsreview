@@ -1,3 +1,4 @@
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import {
@@ -130,4 +131,79 @@ test('show ignored goes back to the stored value when it cannot be saved', async
   await expect(page.getByRole('alert')).toContainText('Cannot save.');
   await expect(showIgnored(page)).toBeChecked();
   await expect(treeDir(page, 'vendor')).toBeVisible();
+});
+
+test('files added, deleted and renamed on disk change the tree', async ({ page }) => {
+  const root = await makeDir({ 'a.md': 'a\n', 'keep.md': 'keep\n', 'old.md': 'old\n' });
+  await openApp(page);
+  await add(page, root);
+  await expect(treeFile(page, 'old.md')).toBeVisible();
+
+  await write(root, { 'new.md': 'new\n' });
+  await fs.rm(path.join(root, 'old.md'));
+  await fs.rename(path.join(root, 'a.md'), path.join(root, 'b.md'));
+
+  await expect(page.locator('.tree-file')).toHaveText(['b.md', 'keep.md', 'new.md']);
+});
+
+test('a renamed directory moves its files in the tree', async ({ page }) => {
+  const root = await makeDir({ 'docs/a.md': 'a\n', 'docs/b.md': 'b\n' });
+  await openApp(page);
+  await add(page, root);
+  await expect(treeDir(page, 'docs')).toBeVisible();
+
+  await fs.rename(path.join(root, 'docs'), path.join(root, 'guides'));
+
+  await expect(treeDir(page, 'guides')).toBeVisible();
+  await expect(treeDir(page, 'docs')).toHaveCount(0);
+  await expect(page.locator('.tree-file')).toHaveText(['a.md', 'b.md']);
+});
+
+test('a refresh keeps collapsed directories', async ({ page }) => {
+  const root = await makeDir({ 'a.md': 'a\n', 'docs/z.md': 'z\n' });
+  await openApp(page);
+  await add(page, root);
+  await treeDir(page, 'docs').click();
+  await expect(treeFile(page, 'z.md')).toHaveCount(0);
+
+  await write(root, { 'new.md': 'new\n' });
+
+  await expect(treeFile(page, 'new.md')).toBeVisible();
+  await expect(treeDir(page, 'docs')).toHaveAttribute('aria-expanded', 'false');
+  await expect(treeFile(page, 'z.md')).toHaveCount(0);
+});
+
+test('a changed gitignore hides and shows files', async ({ page }) => {
+  const root = await makeDir({ 'a.md': 'a\n', 'drafts/d.md': 'a draft\n' });
+  await openApp(page);
+  await add(page, root);
+  await treeFile(page, 'd.md').click();
+  await expect(page.locator('[data-pane="render"] p')).toHaveText('a draft');
+
+  await write(root, { '.gitignore': 'drafts/\n' });
+
+  await expect(treeDir(page, 'drafts')).toHaveCount(0);
+  await expect(treeFile(page, 'a.md')).toBeVisible();
+  // The open file is still on the disk, so the panes keep it.
+  await expect(page.locator('.file-path')).toHaveText('drafts/d.md');
+  await expect(page.locator('[data-pane="render"] p')).toHaveText('a draft');
+
+  await write(root, { '.gitignore': '' });
+
+  await expect(treeDir(page, 'drafts')).toBeVisible();
+  await expect(treeFile(page, 'd.md')).toBeVisible();
+});
+
+test('the first file added to an empty project is listed and not opened', async ({ page }) => {
+  const root = await makeDir();
+  await openApp(page);
+  await add(page, root);
+  await expect(page.locator('.main .empty')).toContainText('No .md files in this directory.');
+
+  await write(root, { 'plan.md': '# Plan\n' });
+
+  await expect(treeFile(page, 'plan.md')).toBeVisible();
+  await expect(page.locator('.main .empty')).toHaveText('Select a file from the tree on the left.');
+  await expect(page.locator('.tree-file.active')).toHaveCount(0);
+  await expect(page.locator('[data-pane]')).toHaveCount(0);
 });

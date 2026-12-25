@@ -193,6 +193,7 @@ fn every_operation_checks_the_token_and_the_host() {
         ("PATCH", project.clone(), Some(r#"{"showIgnored": true}"#)),
         ("GET", format!("{project}/files"), None),
         ("GET", format!("{project}/file?path=confidential.md"), None),
+        ("GET", format!("{project}/changes"), None),
     ];
     let host = server.host();
     let foreign = format!("evil.example:{}", server.port());

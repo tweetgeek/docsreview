@@ -2,10 +2,12 @@
 //! contain no rules. Commands are asynchronous, so that the disk does not
 //! freeze the window.
 
-use docsreview_core::{App, Error, FileEntry, OpenFile, ProjectState};
-use tauri::State;
+use std::sync::PoisonError;
 
-use crate::DirectoryPicker;
+use docsreview_core::{App, Error, FileEntry, OpenFile, ProjectState};
+use tauri::{ipc::Channel, State};
+
+use crate::{CurrentWatch, DirectoryPicker};
 
 #[tauri::command]
 pub async fn list_projects(app: State<'_, App>) -> Result<ProjectState, Error> {
@@ -46,4 +48,24 @@ pub async fn list_files(app: State<'_, App>, id: u64) -> Result<Vec<FileEntry>, 
 #[tauri::command]
 pub async fn read_file(app: State<'_, App>, id: u64, path: String) -> Result<OpenFile, Error> {
     app.read_file(id, &path).map_err(Error::into_public)
+}
+
+/// Sends a message on `on_change` after each group of changes in the project.
+/// The window shows one project, so the previous watch ends first, also when the
+/// new one cannot start.
+#[tauri::command]
+pub async fn watch_project(
+    app: State<'_, App>,
+    current: State<'_, CurrentWatch>,
+    id: u64,
+    on_change: Channel<()>,
+) -> Result<(), Error> {
+    let mut current = current.0.lock().unwrap_or_else(PoisonError::into_inner);
+    *current = None;
+    let watch = app.watch(id, move || {
+        // A window that is gone needs no signal.
+        let _ = on_change.send(());
+    });
+    *current = Some(watch.map_err(Error::into_public)?);
+    Ok(())
 }

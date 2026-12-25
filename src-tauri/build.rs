@@ -7,6 +7,7 @@ const COMMANDS: &[&str] = &[
     "set_show_ignored",
     "list_files",
     "read_file",
+    "watch_project",
 ];
 
 fn main() {
