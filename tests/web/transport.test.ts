@@ -238,6 +238,48 @@ describe('watching over http', () => {
     expect(second).toHaveBeenCalledTimes(1);
   });
 
+  it('a new watch also ends one whose stream has not opened yet', async () => {
+    const pending: Array<{ open(): void; send(text: string): void; signal: AbortSignal | undefined }> = [];
+    fetchMock.mockImplementation((_url, init) => {
+      const signal = init?.signal ?? undefined;
+      let controller!: ReadableStreamDefaultController<Uint8Array>;
+      const body = new ReadableStream<Uint8Array>({ start: (created) => void (controller = created) });
+      return new Promise<Response>((resolve, reject) => {
+        signal?.addEventListener('abort', () => {
+          const aborted = new DOMException('aborted', 'AbortError');
+          // Before the response this rejects the request, afterwards it breaks the body.
+          reject(aborted);
+          controller.error(aborted);
+        });
+        pending.push({
+          open: () => resolve(new Response(body, { status: 200 })),
+          send: (text) => {
+            if (signal?.aborted !== true) controller.enqueue(new TextEncoder().encode(text));
+          },
+          signal,
+        });
+      });
+    });
+    const transport = createHttpTransport('t');
+    const first = vi.fn();
+    const second = vi.fn();
+
+    // The first may resolve or reject: nobody waits for it any more.
+    const watchingFirst = transport.watchProject(1, first).catch(() => {});
+    const watchingSecond = transport.watchProject(2, second);
+    await settle();
+    for (const request of pending) request.open();
+    await watchingFirst;
+    await watchingSecond;
+    for (const request of pending) request.send('\n');
+    await settle();
+
+    expect(pending).toHaveLength(2);
+    expect(pending[0]!.signal?.aborted).toBe(true);
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
   it('a refused watch is an ApiError', async () => {
     const transport = createHttpTransport('t');
     const onChange = vi.fn();

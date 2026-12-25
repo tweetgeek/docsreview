@@ -15,7 +15,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-pub use watch::{group_changes, Watch};
+pub use watch::{group_changes, Watch, GROUP_LONGEST, GROUP_QUIET};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]

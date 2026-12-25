@@ -297,11 +297,11 @@ fn continuous_writing_signals_about_once_per_second() {
     }
 
     assert!(signals[0] >= Duration::from_millis(900), "{signals:?}");
-    assert!(signals[0] < Duration::from_secs(3), "{signals:?}");
+    assert!(signals[0] < Duration::from_secs(2), "{signals:?}");
     for pair in signals.windows(2) {
         let between = pair[1] - pair[0];
         assert!(between >= Duration::from_millis(900), "{signals:?}");
-        assert!(between < Duration::from_secs(3), "{signals:?}");
+        assert!(between < Duration::from_secs(2), "{signals:?}");
     }
 }
 

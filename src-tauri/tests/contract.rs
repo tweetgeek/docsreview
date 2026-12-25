@@ -282,3 +282,30 @@ fn watching_another_project_ends_the_previous_watch() {
         (2, "null".to_string())
     );
 }
+
+#[test]
+fn a_watch_that_cannot_start_still_ends_the_previous_one() {
+    let work = TempDir::new();
+    let (window, messages) = Window::listening(Some(work.mkdir("first")));
+    let first_id = window.invoke("add_project", json!({})).unwrap()["lastOpenedId"].clone();
+    let gone = work.mkdir("gone");
+    let gone_id = window
+        ._app
+        .state::<App>()
+        .add_project(&gone)
+        .unwrap()
+        .last_opened_id;
+    std::fs::remove_dir(&gone).unwrap();
+    watch(&window, &first_id, 1);
+    drain(&messages);
+
+    let args = json!({"id": gone_id, "onChange": "__CHANNEL__:2"});
+    let error = window.invoke("watch_project", args).unwrap_err();
+    assert_eq!(error["kind"], "invalid", "{error}");
+
+    work.write("first/a.md", "a\n");
+    assert_eq!(
+        messages.recv_timeout(SILENCE),
+        Err(RecvTimeoutError::Timeout)
+    );
+}

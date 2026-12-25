@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use docsreview_core::group_changes;
+use docsreview_core::{group_changes, GROUP_LONGEST, GROUP_QUIET};
 
 const PATIENCE: Duration = Duration::from_secs(10);
 
@@ -49,6 +49,13 @@ impl Grouping {
             Err(RecvTimeoutError::Timeout)
         );
     }
+}
+
+/// The other tests pass their own durations; a watch uses these.
+#[test]
+fn a_watch_groups_by_100_ms_of_silence_and_at_most_one_second() {
+    assert_eq!(GROUP_QUIET, Duration::from_millis(100));
+    assert_eq!(GROUP_LONGEST, Duration::from_secs(1));
 }
 
 #[test]

@@ -17,6 +17,14 @@ impl App {
     }
 }
 
+/// The pause that ends a group of changes. A placeholder until the grouping exists.
+#[doc(hidden)]
+pub const GROUP_QUIET: Duration = Duration::ZERO;
+
+/// The longest a change waits for its group to end. A placeholder, as above.
+#[doc(hidden)]
+pub const GROUP_LONGEST: Duration = Duration::ZERO;
+
 /// Calls `on_change` once for events that follow each other within `quiet`, at
 /// the latest `longest` after the first of them. Returns when the events end.
 #[doc(hidden)]

@@ -400,3 +400,20 @@ test('the only file being deleted shows the message about the file', async ({ pa
   await write(root, { 'a.md': 'back again\n' });
   await expect(render(page).locator('p')).toHaveText('back again');
 });
+
+test('a window that cannot follow the disk says so, and the message can be dismissed', async ({ page }) => {
+  await blockChanges(page);
+  await open(page, { 'a.md': 'a text\n' });
+
+  const banner = page
+    .getByRole('alert')
+    .filter({ hasText: 'Changes on disk will not appear by themselves. Open the project again to read them.' });
+  await expect(banner).toBeVisible();
+  await expect(treeFile(page, 'a.md')).toBeVisible();
+  await expect(render(page).locator('p')).toHaveText('a text');
+
+  await banner.getByRole('button', { name: 'Dismiss' }).click();
+
+  await expect(banner).toHaveCount(0);
+  await expect(render(page).locator('p')).toHaveText('a text');
+});

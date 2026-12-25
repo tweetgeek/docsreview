@@ -1083,6 +1083,27 @@ describe('watching the active project', () => {
     expect(fake.api.listFiles).not.toHaveBeenCalledWith(1);
   });
 
+  it('says nothing about a watch of the previous project that fails late', async () => {
+    const ApiError = await apiError();
+    const starting = deferred<void>();
+    fake.api.watchProject.mockImplementationOnce(() => starting.promise);
+    const { store, init, openProject } = await load();
+    const first = init();
+    await settle();
+    expect(fake.api.watchProject).toHaveBeenCalledWith(1, expect.any(Function));
+
+    await openProject(2);
+    await settle();
+    // As the HTTP transport does with a request that the next watch aborts.
+    starting.reject(new ApiError('internal', 'Cannot reach the server.'));
+    await first;
+    await settle();
+
+    expect(store.error).toBeNull();
+    expectShowsB(store);
+    expect(fake.api.listFiles).not.toHaveBeenCalledWith(1);
+  });
+
   it('a signal while a project is being opened still opens its first file', async () => {
     const slow = deferred<FileEntry[]>();
     fake.api.listFiles.mockImplementationOnce(() => slow.promise);
@@ -1167,6 +1188,87 @@ describe('watching the active project', () => {
     expect(store.activeId).toBe(2);
     expect(store.files).toEqual(entries(2));
     expect(store.fileView).toEqual(file(2, 'a.md'));
+  });
+
+  it('runs one refresh at a time and one more for the signals during it', async () => {
+    const { store } = await started();
+    const running = deferred<FileEntry[]>();
+    const following = deferred<FileEntry[]>();
+    fake.api.listFiles.mockClear();
+    fake.api.listFiles.mockImplementationOnce(() => running.promise).mockImplementationOnce(() => following.promise);
+
+    await signal();
+    await signal();
+    await signal();
+    expect(fake.api.listFiles).toHaveBeenCalledTimes(1);
+
+    const read = [{ path: 'a.md', ignored: false }, { path: 'first.md', ignored: false }];
+    running.resolve(read);
+    await settle();
+    expect(store.files).toEqual(read);
+    expect(fake.api.listFiles).toHaveBeenCalledTimes(2);
+
+    following.resolve(entries(1));
+    await settle();
+    expect(store.files).toEqual(entries(1));
+    expect(fake.api.listFiles).toHaveBeenCalledTimes(2);
+  });
+
+  it('drops the file that a refresh of the previous project reads late', async () => {
+    for (const outcome of ['content', 'failure'] as const) {
+      vi.resetModules();
+      const { store, openProject } = await started();
+      await openProject(1);
+      await settle();
+      const slow = deferred<OpenFile>();
+      fake.api.readFile.mockImplementationOnce(() => slow.promise);
+      await signal();
+
+      // Project b has an open file of the same path.
+      await openProject(2);
+      await settle();
+      if (outcome === 'content') slow.resolve({ path: 'a.md', content: 'of project a', tooLarge: false });
+      else slow.reject(new Error('too late'));
+      await settle();
+
+      expectShowsB(store);
+      expect(store.fileError, outcome).toBeNull();
+    }
+  });
+
+  it('runs no queued refresh of the previous project after a switch', async () => {
+    const { store, openProject } = await started();
+    const slow = deferred<FileEntry[]>();
+    fake.api.listFiles.mockImplementationOnce(() => slow.promise);
+    await signal();
+    await signal();
+    await openProject(2);
+    await settle();
+    fake.api.listFiles.mockClear();
+    fake.api.readFile.mockClear();
+
+    slow.resolve([{ path: 'late.md', ignored: false }]);
+    await settle();
+
+    expect(fake.api.listFiles).not.toHaveBeenCalled();
+    expect(fake.api.readFile).not.toHaveBeenCalled();
+    expectShowsB(store);
+  });
+
+  it('drops the list of a refresh that "Show ignored" has overtaken', async () => {
+    const { store, setShowIgnored } = await started();
+    fake.api.setShowIgnored.mockImplementation(async () => projectState());
+    const slow = deferred<FileEntry[]>();
+    fake.api.listFiles.mockImplementationOnce(() => slow.promise);
+    await signal();
+    disk.set(1, ['a.md', 'hidden.md', 'other.md']);
+
+    await setShowIgnored(true);
+    await settle();
+    slow.resolve([{ path: 'a.md', ignored: false }]);
+    await settle();
+
+    expect(store.files).toEqual(entries(1));
   });
 
   it('a tree error disappears when the directory is back', async () => {
