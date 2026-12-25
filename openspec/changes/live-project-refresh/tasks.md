@@ -39,6 +39,6 @@ Test kinds: `core` = `crates/core/tests`, `http` = `crates/test-server/tests`, `
 
 ## 4. Checks in the running application
 
-- [ ] 4.1 [qa] In the test mode, on macOS: with a long file scrolled to its middle, change it, add, rename and delete files, rename a directory and edit `.gitignore` from a terminal; the panes and the tree follow, the position and the collapsed directories stay
-- [ ] 4.2 [qa] In the test mode: write many files in a loop for several seconds; the window follows during the loop, stays usable and ends in the state of the disk. Open two tabs with different projects; each follows its own
+- [x] 4.1 [qa] In the test mode, on macOS: with a long file scrolled to its middle, change it, add, rename and delete files, rename a directory and edit `.gitignore` from a terminal; the panes and the tree follow, the position and the collapsed directories stay
+- [x] 4.2 [qa] In the test mode: write many files in a loop for several seconds; the window follows during the loop, stays usable and ends in the state of the disk. Open two tabs with different projects; each follows its own
 - [ ] 4.3 [manual] In the application built with `npm run app:build`: change the open file from an editor and let an agent edit several files; the window follows without any action and keeps the scroll position. Switch the project and repeat; delete the open file and see "The file does not exist."
