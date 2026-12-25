@@ -18,6 +18,7 @@ export const t = {
   noFilesHint: 'If the files are ignored by git, turn on “Show ignored” above the file tree.',
   selectFile: 'Select a file from the tree on the left.',
   fileMissing: 'The file does not exist.',
+  notWatched: 'Changes on disk will not appear by themselves. Open the project again to read them.',
   tooLarge: 'The file is larger than 1 MB, so it is shown as raw text only.',
   raw: 'Raw',
   render: 'Render',

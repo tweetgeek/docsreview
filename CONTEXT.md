@@ -26,6 +26,10 @@ _Avoid_: document, page
 A file that git ignores. It is invisible to the reviewer until they turn on showing ignored files or add a comment to it.
 _Avoid_: hidden, excluded
 
+**Refresh** (`refresh`):
+Reading the list of files and the open file again after they changed on disk. It happens without any action of the reviewer and has nothing to do with a round.
+_Avoid_: reload (it means reloading the page), update, sync
+
 **Comment** (`comment`):
 A reviewer's remark attached to one line of a file. It is open or resolved; only the reviewer can resolve it.
 _Avoid_: note, annotation, thread

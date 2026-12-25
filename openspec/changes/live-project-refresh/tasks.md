@@ -32,10 +32,10 @@ Test kinds: `core` = `crates/core/tests`, `http` = `crates/test-server/tests`, `
 
 ## 3. The window follows the disk
 
-- [ ] 3.1 Implement `src/web/lib/coalesce.ts` (D6, "One at a time"). Green: 1.10
-- [ ] 3.2 Watch and refresh in `state.ts` as in D6, with the message of D7 in `strings.ts`. The fallback of `loadFiles` to the first file stays for actions of the reviewer and never runs in a refresh (O7). Green: 1.11, 1.12, 1.15, 1.16, and 1.13 and 1.14 except the case in 3.3
-- [ ] 3.3 Show the message about a missing file before the one about an empty list in `FilesView.vue` (D7). Green: 1.13 `the only file being deleted shows the message about the file`; `a project without visible files points to the switch` stays green
-- [ ] 3.4 Documentation: replace "Changes made on disk are not watched yet" in `README.md` with what is followed, what is skipped and the platforms; add "Refresh" to `CONTEXT.md` (D8). Verify: the terms in the UI, code and README match `CONTEXT.md`, and a search for "not watched yet" finds nothing outside `openspec/`
+- [x] 3.1 Implement `src/web/lib/coalesce.ts` (D6, "One at a time"). Green: 1.10
+- [x] 3.2 Watch and refresh in `state.ts` as in D6, with the message of D7 in `strings.ts`. The fallback of `loadFiles` to the first file stays for actions of the reviewer and never runs in a refresh (O7). Green: 1.11, 1.12, 1.15, 1.16, and 1.13 and 1.14 except the case in 3.3
+- [x] 3.3 Show the message about a missing file before the one about an empty list in `FilesView.vue` (D7). Green: 1.13 `the only file being deleted shows the message about the file`; `a project without visible files points to the switch` stays green
+- [x] 3.4 Documentation: replace "Changes made on disk are not watched yet" in `README.md` with what is followed, what is skipped and the platforms; add "Refresh" to `CONTEXT.md` (D8). Verify: the terms in the UI, code and README match `CONTEXT.md`, and a search for "not watched yet" finds nothing outside `openspec/`
 
 ## 4. Checks in the running application
 

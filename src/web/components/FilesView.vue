@@ -25,11 +25,12 @@ onBeforeUnmount(() => stopSync?.());
 <template>
   <!-- Nothing is said about the files before they are known. -->
   <template v-if="store.loading" />
+  <!-- Before the empty list: the deleted file may have been the only one. -->
+  <div v-else-if="store.fileError !== null" class="empty">{{ store.fileError }}</div>
   <div v-else-if="store.files.length === 0" class="empty">
     <p>{{ t.noFiles }}</p>
     <p class="hint">{{ t.noFilesHint }}</p>
   </div>
-  <div v-else-if="store.fileError !== null" class="empty">{{ store.fileError }}</div>
   <div v-else-if="store.fileView === null" class="empty">{{ t.selectFile }}</div>
   <template v-else>
     <div class="toolbar">

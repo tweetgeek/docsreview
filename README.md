@@ -31,7 +31,7 @@ A project is one working directory. Click "Add project" and choose the directory
 
 The application shows `.md` files that git does not ignore. The "Show ignored" toggle above the tree reveals the rest and is remembered for each project. The `.git` and `node_modules` directories are always skipped, and so are symbolic links. A file larger than 1 MB is shown as raw text only.
 
-Changes made on disk are not watched yet: open the file or the project again to read them.
+The window follows the disk for the active project. When `.md` files or directories are added, changed, deleted, renamed or moved, or a `.gitignore` in the project changes, a refresh reads the list of files and the open file again, keeping the scroll position. Changes in `.git`, `node_modules` and the application data directory are skipped, and so are changes of a `.gitignore` above the project: open the project again to apply them. This is checked on macOS; on Linux and Windows it may work less reliably. When changes cannot be watched, the window says so.
 
 ## Where data is stored
 
