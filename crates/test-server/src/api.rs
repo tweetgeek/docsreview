@@ -1,9 +1,16 @@
 //! The routes. They translate calls and errors of the core and contain no rules.
 
-use std::{collections::HashMap, path::PathBuf, sync::Arc};
+use std::{
+    collections::HashMap,
+    convert::Infallible,
+    path::PathBuf,
+    pin::Pin,
+    sync::Arc,
+    task::{Context, Poll},
+};
 
 use axum::{
-    body::Bytes,
+    body::{Body, Bytes},
     extract::{Path as Segment, Query, Request, State},
     http::{header, HeaderName, HeaderValue, StatusCode, Uri},
     middleware::{self, Next},
@@ -11,9 +18,11 @@ use axum::{
     routing::{get, patch, post},
     Json, Router,
 };
-use docsreview_core::{App, Error, ErrorKind};
+use docsreview_core::{App, Error, ErrorKind, Watch};
+use futures_core::Stream;
 use serde::Serialize;
 use serde_json::{json, Value};
+use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 
 use crate::{security, static_files::Ui};
 
@@ -32,6 +41,7 @@ pub(crate) fn router(shared: Shared) -> Router {
         .route("/api/projects/{id}/open", post(open_project))
         .route("/api/projects/{id}/files", get(list_files))
         .route("/api/projects/{id}/file", get(read_file))
+        .route("/api/projects/{id}/changes", get(changes))
         .method_not_allowed_fallback(|| async { not_found() })
         .fallback(fallback)
         // Around everything, so that nothing is routed before the checks.
@@ -93,6 +103,43 @@ async fn read_file(
     answer(project_id(&id).and_then(|id| shared.app.read_file(id, path)))
 }
 
+/// A response that stays open and gets a line feed after each group of changes.
+/// The watch runs by the time the headers are sent.
+async fn changes(State(shared): State<Arc<Shared>>, Segment(id): Segment<String>) -> Response {
+    let (signal, signals) = unbounded_channel();
+    let watch = project_id(&id).and_then(|id| {
+        shared.app.watch(id, move || {
+            // The response is being dropped, and the watch with it.
+            let _ = signal.send(());
+        })
+    });
+    match watch {
+        Ok(watch) => Body::from_stream(Changes {
+            signals,
+            _watch: watch,
+        })
+        .into_response(),
+        Err(error) => refusal(error),
+    }
+}
+
+/// The body of that response. Dropping it, when the client disconnects, ends the
+/// watch.
+struct Changes {
+    signals: UnboundedReceiver<()>,
+    _watch: Watch,
+}
+
+impl Stream for Changes {
+    type Item = Result<&'static str, Infallible>;
+
+    fn poll_next(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        self.signals
+            .poll_recv(context)
+            .map(|signal| signal.map(|()| Ok("\n")))
+    }
+}
+
 /// A field of the JSON object in a body, read as the type it has to have.
 fn field<T>(body: &[u8], name: &str, read: impl FnOnce(&Value) -> Option<T>) -> Result<T, Error> {
     serde_json::from_slice::<Value>(body)
@@ -127,15 +174,17 @@ fn message(status: StatusCode, text: &str) -> Response {
 fn answer<T: Serialize>(result: Result<T, Error>) -> Response {
     match result {
         Ok(value) => Json(value).into_response(),
-        Err(error) => {
-            let error = error.into_public();
-            let status = match error.kind {
-                ErrorKind::Invalid => StatusCode::BAD_REQUEST,
-                ErrorKind::Forbidden => StatusCode::FORBIDDEN,
-                ErrorKind::NotFound => StatusCode::NOT_FOUND,
-                ErrorKind::Internal => StatusCode::INTERNAL_SERVER_ERROR,
-            };
-            message(status, &error.message)
-        }
+        Err(error) => refusal(error),
     }
+}
+
+fn refusal(error: Error) -> Response {
+    let error = error.into_public();
+    let status = match error.kind {
+        ErrorKind::Invalid => StatusCode::BAD_REQUEST,
+        ErrorKind::Forbidden => StatusCode::FORBIDDEN,
+        ErrorKind::NotFound => StatusCode::NOT_FOUND,
+        ErrorKind::Internal => StatusCode::INTERNAL_SERVER_ERROR,
+    };
+    message(status, &error.message)
 }

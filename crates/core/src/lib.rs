@@ -139,15 +139,23 @@ impl App {
 
     pub fn list_files(&self, id: u64) -> Result<Vec<FileEntry>, Error> {
         let (project, root) = self.on_disk(id)?;
-        // The walk meets canonical paths only. A data directory that does not
-        // exist yet cannot be met.
-        let data_dir = fs::canonicalize(&self.data_dir).unwrap_or_else(|_| self.data_dir.clone());
-        Ok(scanner::scan(&root, project.show_ignored, &data_dir))
+        Ok(scanner::scan(
+            &root,
+            project.show_ignored,
+            &self.real_data_dir(),
+        ))
     }
 
     pub fn read_file(&self, id: u64, path: &str) -> Result<OpenFile, Error> {
         let (_, root) = self.on_disk(id)?;
         paths::read(&root, path)
+    }
+
+    /// The data directory as the paths inside a project spell it: the scanner and
+    /// the watch meet canonical paths only. One that does not exist yet cannot be
+    /// met.
+    fn real_data_dir(&self) -> PathBuf {
+        fs::canonicalize(&self.data_dir).unwrap_or_else(|_| self.data_dir.clone())
     }
 
     /// The project and the real path of its directory. A missing directory is an

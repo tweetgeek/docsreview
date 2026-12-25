@@ -24,11 +24,11 @@ Test kinds: `core` = `crates/core/tests`, `http` = `crates/test-server/tests`, `
 
 ## 2. A change on disk reaches the web view
 
-- [ ] 2.1 Implement the grouping of D3 in `crates/core`, set `GROUP_QUIET` to 100 ms and `GROUP_LONGEST` to 1 s and use them in `App::watch`. Green: 1.2
-- [ ] 2.2 Implement `App::watch` with the recursive watch and the filter of D1 and D2. Green: 1.3, 1.4, 1.5
-- [ ] 2.3 Add the command `watch_project` with its slot (D4), to `build.rs`, `generate_handler!` and the generated permission file; add `allow-watch-project` to `src-tauri/capabilities/main.json` (protected, approved in O2, nothing else in the file changes). Green: 1.7, 1.8
-- [ ] 2.4 Add `GET /api/projects/{id}/changes` to the test server (D4), with `futures-core` and the `sync` feature of `tokio`. Green: 1.6
-- [ ] 2.5 Implement `watchProject` in both transports (D5). Green: 1.9; `application bundle contains no HTTP, token or path prompt code` stays green
+- [x] 2.1 Implement the grouping of D3 in `crates/core`, set `GROUP_QUIET` to 100 ms and `GROUP_LONGEST` to 1 s and use them in `App::watch`. Green: 1.2
+- [x] 2.2 Implement `App::watch` with the recursive watch and the filter of D1 and D2. Green: 1.3, 1.4, 1.5
+- [x] 2.3 Add the command `watch_project` with its slot (D4), to `build.rs`, `generate_handler!` and the generated permission file; add `allow-watch-project` to `src-tauri/capabilities/main.json` (protected, approved in O2, nothing else in the file changes). Green: 1.7, 1.8
+- [x] 2.4 Add `GET /api/projects/{id}/changes` to the test server (D4), with `futures-core` and the `sync` feature of `tokio`. Green: 1.6
+- [x] 2.5 Implement `watchProject` in both transports (D5). Green: 1.9; `application bundle contains no HTTP, token or path prompt code` stays green
 
 ## 3. The window follows the disk
 

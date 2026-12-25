@@ -18,7 +18,23 @@ export function tokenFromAddress(): string {
 
 const KINDS: Record<number, ErrorKind> = { 400: 'invalid', 401: 'forbidden', 403: 'forbidden', 404: 'not-found' };
 
+function refused(status: number, body: unknown): ApiError {
+  const { error } = body as { error?: string };
+  return new ApiError(KINDS[status] ?? 'internal', error ?? `HTTP ${status}`);
+}
+
+/** Calls `onChange` for each message of the stream, until its watch is replaced. */
+async function follow(body: ReadableStream<Uint8Array>, signal: AbortSignal, onChange: () => void): Promise<void> {
+  const reader = body.getReader();
+  // A broken stream is a replaced watch, or a server that is gone: a reload watches again.
+  const next = () => reader.read().catch(() => ({ done: true }));
+  while (!(await next()).done && !signal.aborted) onChange();
+}
+
 export function createHttpTransport(token: string): Transport {
+  const authorization = `Bearer ${token}`;
+  let watching: AbortController | null = null;
+
   async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
     let response: Response;
     let data: unknown;
@@ -26,7 +42,7 @@ export function createHttpTransport(token: string): Transport {
       response = await fetch(url, {
         method,
         headers: {
-          authorization: `Bearer ${token}`,
+          authorization,
           ...(body === undefined ? {} : { 'content-type': 'application/json' }),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
@@ -35,10 +51,7 @@ export function createHttpTransport(token: string): Transport {
     } catch {
       throw new ApiError('internal', t.serverUnreachable);
     }
-    if (!response.ok) {
-      const { error } = data as { error?: string };
-      throw new ApiError(KINDS[response.status] ?? 'internal', error ?? `HTTP ${response.status}`);
-    }
+    if (!response.ok) throw refused(response.status, data);
     return data as T;
   }
 
@@ -55,8 +68,19 @@ export function createHttpTransport(token: string): Transport {
     setShowIgnored: (id, value) => request<ProjectState>('PATCH', project(id), { showIgnored: value }),
     listFiles: (id) => request<FileEntry[]>('GET', `${project(id)}/files`),
     readFile: (id, path) => request<OpenFile>('GET', `${project(id)}/file?path=${encodeURIComponent(path)}`),
-    watchProject: () => {
-      throw new Error('not implemented');
+    watchProject: async (id, onChange) => {
+      watching?.abort();
+      const { signal } = (watching = new AbortController());
+      let response: Response;
+      let refusal: unknown;
+      try {
+        response = await fetch(`${project(id)}/changes`, { headers: { authorization }, signal });
+        if (!response.ok) refusal = await response.json();
+      } catch {
+        throw new ApiError('internal', t.serverUnreachable);
+      }
+      if (!response.ok) throw refused(response.status, refusal);
+      void follow(response.body!, signal, onChange);
     },
   };
 }
