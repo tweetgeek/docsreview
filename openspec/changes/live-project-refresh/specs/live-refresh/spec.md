@@ -100,8 +100,12 @@ The system SHALL refresh after changes anywhere in the active project except in 
 - **THEN** no refresh takes place
 
 #### Scenario: Files that are not Markdown
-- **WHEN** a file such as `src/index.ts` is created, changed and deleted
+- **WHEN** a file such as `src/index.ts` is created, changed in place and deleted
 - **THEN** no refresh takes place
+
+#### Scenario: Atomic save of another file
+- **WHEN** such a file is saved through a temporary file that is renamed over it
+- **THEN** a refresh may take place, and the window shows no change when nothing that it shows has changed
 
 #### Scenario: An unreadable subdirectory
 - **WHEN** one subdirectory of the project cannot be read and a `.md` file outside it changes

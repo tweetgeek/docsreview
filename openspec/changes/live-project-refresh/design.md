@@ -51,6 +51,7 @@ Checked on 2026-12-24 with small programs outside the repository, on macOS with 
 - **O6. `futures-core` is a direct dependency of `crates/test-server`.** It is already in `Cargo.lock` through axum, and the application does not get it from the test server.
 - **O7. A refresh does not open the first file of an empty project.** The tree shows the file and the window asks to select one.
 - **O8. The browser test of a disappearing project directory runs on macOS only** (`test.skip` elsewhere), as its scenario does.
+- **O9. An atomic save of a file that is not Markdown may cause a refresh** (2026-12-25). A rename does not say whether the old path was a file or a directory, and remembering the directories would need a scan and more state.
 
 ### D1. The core offers one operation: watch a project
 
